@@ -25,7 +25,7 @@ SECRET_KEY = 'django-insecure-#=%1@%x$-l5h5_cs=0^-w2!x%8&8^1wq$dn*pwn(k&a$p8tkr*
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = ['*']
 
 
 # Application definition
@@ -39,6 +39,17 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     "attendanceapp"
 ]
+
+
+
+AUTHENTICATION_BACKENDS = [
+    'attendanceapp.backends.EmailBackend',
+    'attendanceapp.backends.StaffBackend',
+    'attendanceapp.backends.OtpBackend',
+    'django.contrib.auth.backends.ModelBackend',  # Keep this as fallback
+]
+
+
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
@@ -118,15 +129,17 @@ import os
 
 STATIC_URL = 'static/'
 
+
 STATICFILES_DIRS = [
     BASE_DIR / "static",
 ]
 
 MEDIA_URL = "/media/"
+
 MEDIA_ROOT = os.path.join(BASE_DIR, "media")
 
-EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
-
+# EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 EMAIL_HOST = "smtp.gmail.com"
 EMAIL_PORT = 587
 EMAIL_USE_TLS = True
@@ -135,7 +148,13 @@ EMAIL_HOST_USER = "bakareemmanuel2233@gmail.com"
 EMAIL_HOST_PASSWORD = (
     "wulv tuvs ywyc ohjt"  # Replace this with your actual email password
 )
+
 DEFAULT_FROM_EMAIL = "bakareemmanuel2233@gmail.com"
+# Settings for session management
+SESSION_COOKIE_AGE = 2000  # 1 hour (in seconds)
+
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+
 
 
 # Default primary key field type

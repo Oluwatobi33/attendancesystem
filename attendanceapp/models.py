@@ -6,7 +6,8 @@ import random
 from django.utils.timezone import now
 
 from datetime import timedelta
-
+from django.utils import timezone
+import random
 # Create your models here.
 
 class People(models.Model):
@@ -76,7 +77,7 @@ class People(models.Model):
     sponsor_contact = models.CharField(max_length=100, null=True, blank=True)
     sponsor_address = models.CharField(max_length=200, null=True, blank=True)
     profile_pic = models.ImageField(upload_to="profile_pics/", null=True, blank=True)
-    is_active = models.BooleanField(default=True)
+    is_active = models.BooleanField(default=False)
 
     def clean(self):
         """Additional model-wide validation"""
@@ -100,64 +101,43 @@ class People(models.Model):
     def get_full_name(self):
         return f"{self.firstname} {self.lastname}"
 
-
 class Staff(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE)
-    firstname = models.CharField(max_length=50)
-    lastname = models.CharField(max_length=50)
     otp = models.CharField(max_length=6, null=True, blank=True)
     otp_expiry = models.DateTimeField(null=True, blank=True)
-
-    def __str__(self):
-        return self.firstname
-
+    
     def generate_otp(self):
-        """Generate a 6-digit numeric OTP and set expiration time."""
-        otp = str(random.randint(100000, 999999))  # 6-digit numeric OTP
-        self.otp = otp
-        self.otp_expiry = now() + timedelta(minutes=30)
+        self.otp = str(random.randint(100000, 999999))
+        self.otp_expiry = timezone.now() + timedelta(minutes=30)
         self.save()
-        return otp
-
+        return self.otp
+    
     def verify_otp(self, otp):
-        """Check if the OTP is valid and not expired."""
-        if self.otp == otp and self.otp_expiry > now():
-            self.otp = None  # Clear OTP after verification
+        if self.otp == otp and self.otp_expiry > timezone.now():
+            self.otp = None
             self.otp_expiry = None
             self.save()
             return True
         return False
-
-
 
 class ICT(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE)
-    firstname = models.CharField(max_length=50)
-    lastname = models.CharField(max_length=50)
     otp = models.CharField(max_length=6, null=True, blank=True)
     otp_expiry = models.DateTimeField(null=True, blank=True)
-
-    def __str__(self):
-        return self.firstname
-
+    
     def generate_otp(self):
-        """Generate a 6-digit numeric OTP and set expiration time."""
-        otp = str(random.randint(100000, 999999))  # 6-digit numeric OTP
-        self.otp = otp
-        self.otp_expiry = now() + timedelta(minutes=30)
+        self.otp = str(random.randint(100000, 999999))
+        self.otp_expiry = timezone.now() + timedelta(minutes=30)
         self.save()
-        return otp
-
+        return self.otp
+    
     def verify_otp(self, otp):
-        """Check if the OTP is valid and not expired."""
-        if self.otp == otp and self.otp_expiry > now():
-            self.otp = None  # Clear OTP after verification
+        if self.otp == otp and self.otp_expiry > timezone.now():
+            self.otp = None
             self.otp_expiry = None
             self.save()
             return True
         return False
-
-
 
 class Location(models.Model):
     name = models.CharField(max_length=100)

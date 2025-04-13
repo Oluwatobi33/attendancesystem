@@ -5,16 +5,21 @@ from .views import CustomPasswordResetView
 
 urlpatterns = [
     path("", views.index, name="index"),
-    # path("bursary_page/", views.bursary_page, name="bursary_page"),
-    # path("verify-bursary-otp/", views.VerifyBursaryOTP, name="verify_bursary_otp"),
-    # path("login_otp/", views.bursary_login_request, name="login_request"),
-    # path("otp_page/", views.dispalyotp, name="otp_verification"),
+    path('register/', views.RegisterUser, name='register'),
+    path('activate/<uidb64>/<token>/', views.activate, name='activate'),
     path("signup/", views.signup, name="signup"),
-    path("register/", views.RegisterUser, name="register"),
+    path("otp_page/", views.otp_page, name="otp_verification"),
+      path('login_otp/', views.login_request, name='login_request'),
+    
     path("signin/", views.signin, name="signin"),
+    
+    # urls.py
+    path("otp_verification/", views.otp_verification, name="otp_verification"),
+    path("verify_staff_otp/", views.verify_staff_otp, name="verify_staff_otp"),
+    path("verify_ict_otp/", views.verify_ict_otp, name="verify_ict_otp"),
     path("logout/", views.custom_logout, name="logout"),
     path("login/", views.LoginUser, name="login"),
-    # path("login_otp/", views.bursary_login_request, name="login_request"),
+  
     path("otp_page/", views.dispalyotp, name="otp_verification"),
     path(
         "password_reset/",

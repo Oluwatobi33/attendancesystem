@@ -1,0 +1,21 @@
+# Ignore media uploads
+media/
+
+# Ignore large dataset files
+*.csv
+*.json
+
+# Ignore static files
+static/uploads/
+
+# Ignore compiled files
+*.pyc
+__pycache__/
+
+# Ignore environment-specific files
+.env
+
+echo "media/" >> .gitignore
+
+env/
+.venv/
