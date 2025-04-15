@@ -14,8 +14,8 @@ urlpatterns = [
     path("signin/", views.signin, name="signin"),
     
     # urls.py
-    path("otp_verification/", views.otp_verification, name="otp_verification"),
-    path("verify_staff_otp/", views.verify_staff_otp, name="verify_staff_otp"),
+    path('staff-ict/login/', views.login_request, name='login_request'),
+    path('verify-otp/', views.verify_otp, name='otp_verification'),
     path("verify_ict_otp/", views.verify_ict_otp, name="verify_ict_otp"),
     path("logout/", views.custom_logout, name="logout"),
     path("login/", views.LoginUser, name="login"),

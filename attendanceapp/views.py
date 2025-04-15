@@ -24,7 +24,8 @@ from django.db import IntegrityError
 from django.core.validators import validate_email
 from django.core.exceptions import ValidationError
 from django.utils.encoding import force_str
-
+from django.utils.http import urlsafe_base64_decode
+from django.contrib.auth import get_user_model
 
 from django.contrib.auth.views import (
     PasswordResetView,
@@ -194,58 +195,71 @@ def Staff_login_request(request):
             messages.error(request, "No account found with this email.")
     return render(request, "Staff/login_request.html")
 
-
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
+import re
 def RegisterUser(request):
     if request.method == "POST":
-        role = request.POST.get("role")
-        username = request.POST.get("username")
-        fname = request.POST.get("fname")
-        lname = request.POST.get("lname")
-        email = request.POST.get("email")
-        pass1 = request.POST.get("pass1")
-        pass2 = request.POST.get("pass2")
-
-        # Validation checks
-        if User.objects.filter(username=username).exists():
-            messages.error(request, "Username already exists! Please try another username.")
-            return redirect("signup")
-
-        if User.objects.filter(email=email).exists():
-            messages.error(request, "Email is already registered!")
-            return redirect("signup")
-
-        if len(username) > 20:
-            messages.error(request, "Username must be under 20 characters!")
-            return redirect("signup")
-
-        if pass1 != pass2:
-            messages.error(request, "Passwords didn't match!")
-            return redirect("signup")
-
-        if not username.isalnum():
-            messages.error(request, "Username must be alphanumeric!")
-            return redirect("signup")
-
-        # Create the user
         try:
+            # Collect form data
+            role = request.POST.get("role")
+            username = request.POST.get("username").strip()
+            fname = request.POST.get("fname").strip()
+            lname = request.POST.get("lname").strip()
+            email = request.POST.get("email").strip().lower()
+            pass1 = request.POST.get("pass1")
+            pass2 = request.POST.get("pass2")
+            gender = request.POST.get("gender", None)
+            position = request.POST.get("position", "")
+
+            # Validate inputs
+            if not all([role, username, fname, lname, email, pass1, pass2]):
+                raise ValidationError("All required fields must be filled!")
+
+            if User.objects.filter(username=username).exists():
+                raise ValidationError("Username already exists!")
+
+            if User.objects.filter(email=email).exists():
+                raise ValidationError("Email is already registered!")
+
+            if len(username) > 20:
+                raise ValidationError("Username must be under 20 characters")
+
+            if pass1 != pass2:
+                raise ValidationError("Passwords don't match!")
+
+            if not re.match(r'^[a-zA-Z0-9_]+$', username):
+                raise ValidationError("Username must be alphanumeric")
+
+            if len(pass1) < 8:
+                raise ValidationError("Password must be at least 8 characters")
+
+            try:
+                validate_email(email)
+            except ValidationError:
+                raise ValidationError("Invalid email format")
+
+            # Create user
             myuser = User.objects.create_user(
                 username=username,
                 email=email,
                 password=pass1,
                 first_name=fname,
                 last_name=lname,
-                is_active=False  # All accounts start inactive
+                is_active=False
             )
 
-            # Create profile based on role
+            # Role-specific processing
             if role == "People":
                 People.objects.create(
                     user_id=myuser,
                     firstname=fname,
                     lastname=lname,
-                    email=email
+                    email=email,
+                    gender=gender
                 )
-                send_verification_email(request, myuser)
+                if not send_verification_email(request, myuser):
+                    raise ValidationError("Failed to send verification email")
                 messages.success(request, "Account created! Please check your email to verify.")
                 return redirect("signin")
 
@@ -254,75 +268,284 @@ def RegisterUser(request):
                     user=myuser,
                     firstname=fname,
                     lastname=lname,
-                    email=email
+                    email=email,
+                    gender=gender,
+                    position=position
                 )
                 otp = ict.generate_otp()
-                send_otp_email(email, otp)
-                request.session["otp_user_id"] = myuser.id
-                messages.info(request, "OTP sent to your email!")
+                request.session['otp_data'] = {
+                    'user_id': myuser.id,
+                    'otp': otp,
+                    'role': role,
+                    'attempts': 0,
+                    'created_at': str(timezone.now())
+                }
+                if not send_otp_email(email, otp):
+                    raise ValidationError("Failed to send OTP email")
+                messages.info(request, f"OTP sent to {email}")
                 return redirect("otp_verification")
 
             elif role == "Staff":
+                department = request.POST.get("department", "")
                 staff = Staff.objects.create(
                     user=myuser,
                     firstname=fname,
                     lastname=lname,
-                    email=email
+                    email=email,
+                    gender=gender,
+                    position=position,
+                    department=department
                 )
                 otp = staff.generate_otp()
-                send_otp_email(email, otp)
-                request.session["otp_user_id"] = myuser.id
-                messages.info(request, "OTP sent to your email!")
+                request.session['otp_data'] = {
+                    'user_id': myuser.id,
+                    'otp': otp,
+                    'role': role,
+                    'attempts': 0,
+                    'created_at': str(timezone.now())
+                }
+                if not send_otp_email(email, otp):
+                    raise ValidationError("Failed to send OTP email")
+                messages.info(request, f"OTP sent to {email}")
                 return redirect("otp_verification")
 
             else:
-                messages.error(request, "Invalid role selected!")
-                return redirect("signup")
+                raise ValidationError("Invalid role selected")
 
+        except ValidationError as e:
+            messages.error(request, str(e))
+            return redirect("signup")
         except Exception as e:
-            messages.error(request, f"Error creating account: {str(e)}")
+            messages.error(request, f"An error occurred: {str(e)}")
             return redirect("signup")
 
-    return render(request, "registration/signup.html")
-            
-def send_verification_email(request, user):
+    # Add context for form rendering
+    context = {
+        'gender_choices': Staff.GENDER_CHOICES,
+        'position_choices': POSITION_CHOICES,  # Define this if you have specific positions
+        'department_choices': DEPARTMENT_CHOICES,  # Define this if you have specific departments
+    }
+    return render(request, "registration/signup.html", context)
+
+# def RegisterUser(request):
+#     if request.method == "POST":
+#         try:
+#             # Collect form data
+#             role = request.POST.get("role")
+#             username = request.POST.get("username").strip()
+#             fname = request.POST.get("fname").strip()
+#             lname = request.POST.get("lname").strip()
+#             email = request.POST.get("email").strip().lower()
+#             pass1 = request.POST.get("pass1")
+#             pass2 = request.POST.get("pass2")
+
+#             # Validate inputs
+#             if not all([role, username, fname, lname, email, pass1, pass2]):
+#                 raise ValidationError("All fields are required!")
+
+#             if User.objects.filter(username=username).exists():
+#                 raise ValidationError("Username already exists!")
+
+#             if User.objects.filter(email=email).exists():
+#                 raise ValidationError("Email is already registered!")
+
+#             if len(username) > 20:
+#                 raise ValidationError("Username must be under 20 characters")
+
+#             if pass1 != pass2:
+#                 raise ValidationError("Passwords don't match!")
+
+#             if not re.match(r'^[a-zA-Z0-9_]+$', username):
+#                 raise ValidationError("Username must be alphanumeric (letters, numbers, underscores)")
+
+#             if len(pass1) < 8:
+#                 raise ValidationError("Password must be at least 8 characters")
+
+#             try:
+#                 validate_email(email)
+#             except ValidationError:
+#                 raise ValidationError("Invalid email format")
+
+#             # Create user
+#             myuser = User.objects.create_user(
+#                 username=username,
+#                 email=email,
+#                 password=pass1,
+#                 first_name=fname,
+#                 last_name=lname,
+#                 is_active=False
+#             )
+
+#             # Role-specific processing
+#             if role == "People":
+#                 People.objects.create(
+#                     user_id=myuser,
+#                     firstname=fname,
+#                     lastname=lname,
+#                     email=email
+#                 )
+#                 if not send_verification_email(request, myuser):
+#                     raise ValidationError("Failed to send verification email")
+#                 messages.success(request, "Account created! Please check your email to verify.")
+#                 return redirect("signin")
+
+#             elif role in ["ICT", "Staff"]:
+#                 profile_model = ICT if role == "ICT" else Staff
+#                 profile = profile_model.objects.create(
+#                     user=myuser,
+#                     firstname=fname,
+#                     lastname=lname,
+#                     email=email
+#                 )
+                
+#                 # Generate and store OTP
+#                 otp = profile.generate_otp()
+#                 request.session['otp_data'] = {
+#                     'user_id': myuser.id,
+#                     'otp': otp,
+#                     'role': role,
+#                     'attempts': 0,
+#                     'created_at': str(timezone.now())
+#                 }
+                
+#                 if not send_otp_email(email, otp):
+#                     raise ValidationError("Failed to send OTP email")
+                
+#                 messages.info(request, f"OTP sent to {email}")
+#                 return redirect("otp_verification")
+
+#             else:
+#                 raise ValidationError("Invalid role selected")
+
+#         except ValidationError as e:
+#             messages.error(request, str(e))
+#             return redirect("signup")
+#         except Exception as e:
+#             messages.error(request, f"An error occurred: {str(e)}")
+#             return redirect("signup")
+
+#     return render(request, "registration/signup.html")
+ 
+from django.template.loader import render_to_string
+from django.core.mail import EmailMultiAlternatives
+
+import logging
+logger = logging.getLogger(__name__)
+
+
+
+
+
+def send_otp_email(email, otp_code):
+    subject = "Your OTP Code for Verification"
+    message = f"""
+    Hello,
+
+    Your One-Time Password (OTP) for verifying your account is:
+
+    🔐 {otp_code}
+
+    This OTP will expire in 30 minutes.
+
+    If you did not request this, please ignore this email. 
+
+    Best regards,  
+    Your Website Team
+    """
+    from_email = settings.EMAIL_HOST_USER
+    recipient_list = [email]
+
     try:
-        print(f"DEBUG: Attempting to send verification email to {user.email}")  # Debug 1
-        
-        current_site = get_current_site(request)
-        print(f"DEBUG: Current site: {current_site.domain}")  # Debug 2
-        
-        # Generate token and uid
-        uid = urlsafe_base64_encode(force_bytes(user.pk))
-        token = default_token_generator.make_token(user)
-        print(f"DEBUG: Generated UID: {uid}, Token: {token}")  # Debug 3
-        
-        # Render email template
-        message = render_to_string('registration/email_verification.html', {
-            'user': user,
-            'domain': current_site.domain,
-            'uid': uid,
-            'token': token,
-        })
-        print(f"DEBUG: Rendered message:\n{message}")  # Debug 4
-        
-        # Send email
-        email = EmailMessage(
-            'Activate Your Account',
-            message,
-            settings.EMAIL_HOST_USER,
-            [user.email],
-        )
-        result = email.send(fail_silently=False)  # Don't fail silently during debug
-        print(f"DEBUG: Email send result: {result}")  # Debug 5
+        send_mail(subject, message, from_email, recipient_list, fail_silently=False)
+        print(f"✅ OTP email sent successfully to {email}")
         return True
-        
     except Exception as e:
-        print(f"ERROR in send_verification_email: {str(e)}", exc_info=True)  # Debug 6
+        print(f"❌ Failed to send OTP email: {e}")
         return False
+
+def verify_otp(request):
+    if request.method == "POST":
+        otp_entered = request.POST.get("otp")
+        user_id = request.session.get("otp_user_id")
+        
+        if not user_id:
+            messages.error(request, "Session expired. Please submit your email again.")
+            return redirect("login_request")
+
+        try:
+            user = User.objects.get(id=user_id)
+            
+            # Check if user is ICT or Staff
+            if hasattr(user, 'ict'):
+                profile = user.ict
+                role = 'ict'
+                dashboard = 'ict_dashboard'
+            elif hasattr(user, 'staff'):
+                profile = user.staff
+                role = 'staff'
+                dashboard = 'staff_dashboard'
+            else:
+                messages.error(request, "Invalid account type.")
+                return redirect("signup")
+
+            if profile.verify_otp(otp_entered):
+                # Log the user in
+                login(request, user)
+                
+                # Set session variables
+                request.session[f"{role}_id"] = profile.id
+                request.session["otp_verified"] = True
+                request.session.set_expiry(10000)  # Session expires in 10000 seconds
+
+                messages.success(request, f"Logged in successfully as {role.capitalize()}.")
+                return redirect(dashboard)
+            else:
+                messages.error(request, "Invalid or expired OTP.")
+        except Exception as e:
+            messages.error(request, "Something went wrong. Please try again.")
+            print(f"Error during OTP verification: {e}")
+
+    return render(request, "registration/otp_verification.html")
+
+
+def login_request(request):
+    """Step 1: User submits email to receive OTP"""
+    if request.user.is_authenticated:
+        if hasattr(request.user, 'ict'):
+            return redirect('ict_dashboard')
+        elif hasattr(request.user, 'staff'):
+            return redirect('staff_dashboard')
+
+    if request.method == "POST":
+        email = request.POST.get("email")
+        try:
+            user = User.objects.get(email=email)
+            
+            # Check if user is ICT or Staff
+            if hasattr(user, 'ict'):
+                profile = user.ict
+                role = 'ict'
+            elif hasattr(user, 'staff'):
+                profile = user.staff
+                role = 'staff'
+            else:
+                messages.error(request, "This email is not registered as Staff or ICT")
+                return redirect("login_request")
+
+            # Generate and send OTP
+            otp_code = profile.generate_otp()
+            if send_otp_email(email, otp_code):
+                request.session["otp_user_id"] = user.id
+                messages.success(request, "OTP sent to your email.")
+                return redirect("otp_verification")
+            else:
+                messages.error(request, "Failed to send OTP. Please try again.")
+                
+        except User.DoesNotExist:
+            messages.error(request, "No account found with this email.")
     
-from django.utils.http import urlsafe_base64_decode
-from django.contrib.auth import get_user_model
+    return render(request, "registration/login_request.html")
+
 
 def activate(request, uidb64, token):
     User = get_user_model()
@@ -341,19 +564,7 @@ def activate(request, uidb64, token):
         messages.error(request, "Activation link is invalid!")
         return redirect('signin')
 
-def send_otp_email(email, otp):
-    try:
-        subject = "Your OTP Code"
-        message = f"Your OTP code is: {otp}\nValid for 30 minutes."
-        send_mail(
-            subject,
-            message,
-            settings.EMAIL_HOST_USER,
-            [email],
-            fail_silently=False,
-        )
-    except Exception as e:
-        print(f"Failed to send OTP email: {e}")
+
         
 
 def signin(request):
@@ -525,51 +736,53 @@ def custom_logout(request):
 #         messages.error(request, "Invalid verification request")
 #         return redirect('signin')
 
-
 def otp_verification(request):
-    """Step 2: User verifies OTP"""
-    if not request.session.get('otp_email'):
-        return redirect('login_request')
+    otp_data = request.session.get('otp_data')
+    
+    # Check if OTP data exists
+    if not otp_data:
+        messages.error(request, "OTP session expired or invalid")
+        return redirect("signup")
+    
+    # Check OTP expiration (30 minutes)
+    created_at = datetime.fromisoformat(otp_data['created_at'])
+    if timezone.now() - created_at > timedelta(minutes=30):
+        del request.session['otp_data']
+        messages.error(request, "OTP expired. Please register again")
+        return redirect("signup")
     
     if request.method == "POST":
-        user_otp = request.POST.get("otp")
-        stored_otp = request.session.get('otp')
-        email = request.session.get('otp_email')
-        role = request.session.get('otp_role')
+        user_otp = request.POST.get("otp", "").strip()
         
         # Increment attempts
-        attempts = request.session.get('otp_attempts', 0) + 1
-        request.session['otp_attempts'] = attempts
+        otp_data['attempts'] += 1
+        request.session['otp_data'] = otp_data
         
-        if attempts > 3:
-            messages.error(request, "Too many attempts. Please request a new OTP.")
-            del request.session['otp']
-            del request.session['otp_attempts']
-            return redirect('login_request')
+        if otp_data['attempts'] > 3:
+            del request.session['otp_data']
+            messages.error(request, "Too many attempts. Please register again")
+            return redirect("signup")
         
-        if user_otp == stored_otp:
-            # OTP is correct
-            user = User.objects.get(email=email)
+        if user_otp == otp_data['otp']:
+            # OTP verified - activate user
+            user = User.objects.get(id=otp_data['user_id'])
+            user.is_active = True
+            user.save()
             
-            # Log the user in
+            # Clean up session
+            del request.session['otp_data']
+            
+            # Auto-login
             from django.contrib.auth import login
             login(request, user)
             
-            # Clear OTP session data
-            del request.session['otp']
-            del request.session['otp_email']
-            del request.session['otp_role']
-            del request.session['otp_attempts']
-            
-            # Redirect based on role
-            if role == 'ict':
-                return redirect('ict_dashboard')
-            else:
-                return redirect('staff_dashboard')
+            messages.success(request, "Account verified successfully!")
+            return redirect(f"{otp_data['role'].lower()}_dashboard")
         else:
-            messages.error(request, "Invalid OTP. Please try again.")
+            messages.error(request, "Invalid OTP. Please try again")
     
     return render(request, "registration/otp_verification.html")
+
  
 def login_request(request):
     """Step 1: User submits email to receive OTP"""

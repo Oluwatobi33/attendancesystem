@@ -102,10 +102,48 @@ class People(models.Model):
         return f"{self.firstname} {self.lastname}"
 
 class Staff(models.Model):
-    user = models.OneToOneField(User, on_delete=models.CASCADE)
+    GENDER_CHOICES = [
+        ("Male", "Male"),
+        ("Female", "Female"),
+        ("Other", "Other"),
+    ]
+    
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='staff_profile')
+    gender = models.CharField(max_length=10, choices=GENDER_CHOICES, null=True, blank=True)
+    email = models.EmailField(
+        unique=True,
+        validators=[
+            RegexValidator(
+                regex=r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$',
+                message="Enter a valid email address"
+            )
+        ]
+    )
+    firstname = models.CharField(max_length=50)
+    lastname = models.CharField(max_length=50)
+    department = models.CharField(max_length=100)
+    position = models.CharField(max_length=100)
     otp = models.CharField(max_length=6, null=True, blank=True)
     otp_expiry = models.DateTimeField(null=True, blank=True)
     
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['email'], name='unique_staff_email'),
+        ]
+    
+    def save(self, *args, **kwargs):
+        # Ensure email matches user email
+        if self.user and self.email != self.user.email:
+            self.email = self.user.email
+        super().save(*args, **kwargs)
+    # @receiver(post_save, sender=User)
+    # def update_profile_email(sender, instance, **kwargs):
+    #     if hasattr(instance, 'staff_profile'):
+    #         instance.staff_profile.email = instance.email
+    #         instance.staff_profile.save()
+    #     if hasattr(instance, 'ict_profile'):
+    #         instance.ict_profile.email = instance.email
+    #         instance.ict_profile.save()
     def generate_otp(self):
         self.otp = str(random.randint(100000, 999999))
         self.otp_expiry = timezone.now() + timedelta(minutes=30)
@@ -113,14 +151,38 @@ class Staff(models.Model):
         return self.otp
     
     def verify_otp(self, otp):
-        if self.otp == otp and self.otp_expiry > timezone.now():
+        if self.otp == otp and self.otp_expiry and self.otp_expiry > timezone.now():
             self.otp = None
             self.otp_expiry = None
             self.save()
             return True
         return False
 
+    def __str__(self):
+        return f"{self.firstname} {self.lastname} ({self.position})"
 class ICT(models.Model):
+    GENDER_CHOICES = [
+        ("Male", "Male"),
+        ("Female", "Female"),
+        ("Other", "Other"),
+    ]
+    gender = models.CharField(
+        max_length=10, choices=GENDER_CHOICES, null=True, blank=True
+    )
+     # Enhanced email validation
+    email = models.EmailField(
+        unique=True,
+        validators=[
+            RegexValidator(
+                regex=r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$',
+                message="Enter a valid email address (e.g., example@domain.com)"
+            )
+        ]
+    )
+   
+    firstname = models.CharField(max_length=50)
+    lastname = models.CharField(max_length=50)
+    position = models.CharField(max_length=100)
     user = models.OneToOneField(User, on_delete=models.CASCADE)
     otp = models.CharField(max_length=6, null=True, blank=True)
     otp_expiry = models.DateTimeField(null=True, blank=True)

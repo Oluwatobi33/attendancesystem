@@ -102,6 +102,9 @@ AUTH_PASSWORD_VALIDATORS = [
     },
     {
         'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
+        'OPTIONS': {
+            'min_length': 8,
+        }
     },
     {
         'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator',
@@ -152,7 +155,7 @@ EMAIL_HOST_PASSWORD = (
 DEFAULT_FROM_EMAIL = "bakareemmanuel2233@gmail.com"
 # Settings for session management
 SESSION_COOKIE_AGE = 2000  # 1 hour (in seconds)
-
+SESSION_SAVE_EVERY_REQUEST = True
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 
 
