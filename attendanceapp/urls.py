@@ -5,21 +5,20 @@ from .views import CustomPasswordResetView
 
 urlpatterns = [
     path("", views.index, name="index"),
-    path('register/', views.RegisterUser, name='register'),
-    path('activate/<uidb64>/<token>/', views.activate, name='activate'),
+    path("/dashbaord", views.dashbaord, name="dashbaord"),
+    path("register/", views.RegisterUser, name="register"),
+    path("activate/<uidb64>/<token>/", views.activate, name="activate"),
     path("signup/", views.signup, name="signup"),
     path("otp_page/", views.otp_page, name="otp_verification"),
-      path('login_otp/', views.login_request, name='login_request'),
-    
+    path("login_otp/", views.login_request, name="login_request"),
     path("signin/", views.signin, name="signin"),
-    
-    # urls.py
-    path('staff-ict/login/', views.login_request, name='login_request'),
-    path('verify-otp/', views.verify_otp, name='otp_verification'),
-    path("verify_ict_otp/", views.verify_ict_otp, name="verify_ict_otp"),
+    path("staff-ict/login/", views.login_request, name="login_request"),
+    path(
+        "verify-otp/", views.verify_otp, name="otp_verification"
+    ),  # Changed to verify_otp
+    path("ict-dashboard/", views.ict_dashboard, name="ict_dashboard"),
     path("logout/", views.custom_logout, name="logout"),
-    path("login/", views.LoginUser, name="login"),
-  
+    # path("login/", views.LoginUser, name="login"),
     path("otp_page/", views.dispalyotp, name="otp_verification"),
     path(
         "password_reset/",
