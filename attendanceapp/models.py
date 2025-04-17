@@ -131,6 +131,12 @@ class Staff(models.Model):
             models.UniqueConstraint(fields=["email"], name="unique_staff_email"),
         ]
 
+    class Meta:
+        indexes = [
+            models.Index(fields=['otp']),
+            models.Index(fields=['otp_expiry']),
+        ]
+        
     def save(self, *args, **kwargs):
         # Ensure email matches user email
         if self.user and self.email != self.user.email:
@@ -153,14 +159,19 @@ class Staff(models.Model):
 
     # In both Staff and ICT models
     def verify_otp(self, otp):
-        # ⭐ Add existence checks
+        """Verify OTP with proper null checks"""
         if not self.otp or not self.otp_expiry:
             return False
-        if self.otp == otp and timezone.now() < self.otp_expiry:
+            
+        if timezone.now() > self.otp_expiry:
+            return False
+            
+        if self.otp == otp:
             self.otp = None
             self.otp_expiry = None
             self.save()
             return True
+            
         return False
 
     def __str__(self):
@@ -199,20 +210,27 @@ class ICT(models.Model):
         self.otp_expiry = timezone.now() + timedelta(minutes=30)
         self.save()
         return self.otp
-
+    class Meta:
+        indexes = [
+            models.Index(fields=['otp']),
+            models.Index(fields=['otp_expiry']),
+        ]
     # In both Staff and ICT models
-
-
-def verify_otp(self, otp):
-    # ⭐ Add existence checks
-    if not self.otp or not self.otp_expiry:
+    def verify_otp(self, otp):
+        """Verify OTP with proper null checks"""
+        if not self.otp or not self.otp_expiry:
+            return False
+            
+        if timezone.now() > self.otp_expiry:
+            return False
+            
+        if self.otp == otp:
+            self.otp = None
+            self.otp_expiry = None
+            self.save()
+            return True
+            
         return False
-    if self.otp == otp and timezone.now() < self.otp_expiry:
-        self.otp = None
-        self.otp_expiry = None
-        self.save()
-        return True
-    return False
 
 
 class Location(models.Model):

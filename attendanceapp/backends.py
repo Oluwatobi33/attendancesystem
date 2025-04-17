@@ -38,6 +38,21 @@ class StaffBackend(BaseBackend):
             return None
 
 
+# attendanceapp/backends.py
+from django.contrib.auth.backends import ModelBackend
+from django.contrib.auth import get_user_model
+
+User = get_user_model()
+
+class StaffICTBackend(ModelBackend):
+    def authenticate(self, request, **kwargs):
+        user = super().authenticate(request, **kwargs)
+        if user and (hasattr(user, 'staff_profile') or hasattr(user, 'ict')):
+            return user
+        return None
+    
+    
+
 class OtpBackend(BaseBackend):
     def authenticate(self, request, otp=None):
         UserModel = get_user_model()
