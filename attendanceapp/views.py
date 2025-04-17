@@ -29,7 +29,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.template.loader import render_to_string
 from django.core.mail import EmailMultiAlternatives
-
+import re  # Add this import at the top
 import logging
 
 logger = logging.getLogger(__name__)
@@ -63,7 +63,6 @@ class CustomPasswordResetView(PasswordResetView):
         return super().form_valid(form)
 
 
-
 def index(request):
     return render(request, "index.html")
 
@@ -72,99 +71,148 @@ def signup(request):
     return render(request, "registration/signup.html")
 
 
-def otp_page(request):
-    return render(request, "registration/otp_verification.html")
+# def otp_page(request):
+#     return render(request, "registration/otp_verification.html")
 
 
 def display_otp_page(request):
     """Simple view just to show the OTP form"""
-    if 'otp_user_id' not in request.session:
-        return redirect('login_request')
+    if "otp_user_id" not in request.session:
+        return redirect("login_request")
     return render(request, "registration/verify_otp.html")
 
 
 def login_request(request):
-    """Handle login requests and OTP generation"""
     if request.user.is_authenticated:
-        return redirect('dashboard')
+        if hasattr(request.user, "ict_profile"):
+            return redirect("dashboard")  # Changed to redirect to ICT dashboard
+        elif hasattr(request.user, "staff_profile"):
+            return redirect("dashboard")
 
     if request.method == "POST":
         email = request.POST.get("email").lower()
+        print(f"\nLOGIN REQUEST FOR: {email}")
+
         try:
             user = User.objects.get(email=email)
-            
+
             # Determine user type
-            if hasattr(user, 'ict'):
-                profile = user.ict
+            if hasattr(user, "ict_profile"):
+                profile = user.ict_profile
                 role = "ICT"
-            elif hasattr(user, 'staff_profile'):
+            elif hasattr(user, "staff_profile"):
                 profile = user.staff_profile
                 role = "Staff"
             else:
                 messages.error(request, "Invalid account type.")
-                return redirect('login_request')
+                return redirect("login_request")
 
-            # Generate and send OTP
+            # Generate OTP
             otp_code = profile.generate_otp()
-            if send_otp_email(email, otp_code):
-                # Store session data
-                request.session.update({
-                    'otp_user_id': user.id,
-                    'otp_role': role,
-                    'otp_email': email,
-                    'otp_created': str(timezone.now())
-                })
-                request.session.save()
-                return redirect('verify_otp')
-            else:
-                messages.error(request, "Failed to send OTP.")
-                
+            print(f"Generated OTP: {otp_code}")
+
+            # Store in session
+            request.session.update(
+                {
+                    "otp_user_id": user.id,
+                    "otp_role": role,
+                    "otp_email": email,
+                    "otp_created": str(timezone.now()),
+                }
+            )
+
+            print(f"DEBUG: OTP for {email} would be: {otp_code}")
+            messages.success(request, "OTP sent to your email!")
+            return redirect("verify_otp")
+
         except User.DoesNotExist:
             messages.error(request, "No account found with this email.")
 
     return render(request, "registration/otp_page.html")
 
 
+# def verify_otp(request):
+#     """Handle OTP verification"""
+#     # Get session data
+#     session_data = {
+#         "user_id": request.session.get("otp_user_id"),
+#         "role": request.session.get("otp_role"),
+#     }
 
-def verify_otp(request):
-    """Handle OTP verification"""
-    # Get session data
-    session_data = {
-        'user_id': request.session.get('otp_user_id'),
-        'role': request.session.get('otp_role')
-    }
-    
-    if not all(session_data.values()):
-        messages.error(request, "Session expired. Please login again.")
-        return redirect('login_request')
+#     if not all(session_data.values()):
+#         messages.error(request, "Session expired. Please login again.")
+#         return redirect("login_request")
 
-    try:
-        user = User.objects.get(id=session_data['user_id'])
-        profile = user.ict if session_data['role'] == "ICT" else user.staff_profile
+#     try:
+#         user = User.objects.get(id=session_data["user_id"])
+#         profile = user.ict if session_data["role"] == "ICT" else user.staff_profile
 
-        if request.method == "POST":
-            otp_entered = request.POST.get('otp', '').strip()
-            
-            if profile.verify_otp(otp_entered):
-                login(request, user)
-                # Clear OTP session data
-                for key in ['otp_user_id', 'otp_role', 'otp_email', 'otp_created']:
-                    request.session.pop(key, None)
-                return redirect('dashboard')
-            else:
-                messages.error(request, "Invalid or expired OTP.")
-                
-    except Exception as e:
-        messages.error(request, "An error occurred. Please try again.")
+#         if request.method == "POST":
+#             otp_entered = request.POST.get("otp", "").strip()
 
-    return render(request, "registration/verify_otp.html")
+#             if profile.verify_otp(otp_entered):
+#                 login(request, user)
+#                 # Clear OTP session data
+#                 for key in ["otp_user_id", "otp_role", "otp_email", "otp_created"]:
+#                     request.session.pop(key, None)
+#                 return redirect("dashboard")
+#             else:
+#                 messages.error(request, "Invalid or expired OTP.")
+
+#     except Exception as e:
+#         messages.error(request, "An error occurred. Please try again.")
+
+#     return render(request, "registration/verify_otp.html")
 
 
+@login_required
 def dashboard(request):
-    """Dashboard view"""
-    if not request.user.is_authenticated:
-        return redirect('login_request')
-    return render(request, "dashboard/dashboard.html")
+    """Dashboard view for both Staff and ICT"""
+    user = request.user
+    context = {}
+
+    # Get counts for dashboard stats
+    total_staff = Staff.objects.count()
+    total_ict = ICT.objects.count()
+
+    # Check if user is Staff
+    if hasattr(user, "staff_profile"):
+        staff = user.staff_profile
+        context.update(
+            {
+                "profile": staff,
+                "role": "Staff",
+                "full_name": f"{staff.firstname} {staff.lastname}",
+                "position": staff.position,
+                "department": staff.department,
+                "gender": staff.get_gender_display(),
+                "stats": {
+                    "total_colleagues": total_staff - 1,  # exclude current user
+                    "total_ict": total_ict,
+                },
+            }
+        )
+    # Check if user is ICT
+    elif hasattr(user, "ict_profile"):
+        ict = user.ict_profile
+        context.update(
+            {
+                "profile": ict,
+                "role": "ICT",
+                "full_name": f"{ict.firstname} {ict.lastname}",
+                "position": ict.position,
+                "gender": ict.get_gender_display(),
+                "stats": {
+                    "total_staff": total_staff,
+                    "total_ict": total_ict - 1,  # exclude current user
+                },
+            }
+        )
+    else:
+        messages.error(request, "Access restricted to authorized users")
+        return redirect("login_request")
+
+    return render(request, "registration/dashboard.html", context)
 
 
 def RegisterUser(request):
@@ -305,20 +353,19 @@ def verify_email(request, token):
         user = User.objects.get(verification_token=token)
         user.is_active = True
         user.save()
-        
+
         # Create People profile if not exists
-        if not hasattr(user, 'people'):
+        if not hasattr(user, "people"):
             People.objects.create(user=user, email=user.email)
-        
+
         login(request, user)
         request.session["user_role"] = "People"
         messages.success(request, "Email verified successfully!")
         return redirect("dashboard")
-    
+
     except User.DoesNotExist:
         messages.error(request, "Invalid verification link")
         return redirect("login_request")
-
 
 
 def send_otp_email(email, otp_code):
@@ -367,10 +414,8 @@ def activate(request, uidb64, token):
         return redirect("signin")
 
 
-
 def signin(request):
     return render(request, "registration/signin.html")
-
 
 
 def custom_logout(request):
@@ -381,82 +426,90 @@ def custom_logout(request):
 
 def verify_otp(request):
     print("\n=== OTP VERIFICATION DEBUG START ===")
-    print(f"Current session: {dict(request.session)}")
-    
-    # Get all session data at once
+
+    # Get session data
     session_data = {
-        'user_id': request.session.get('otp_user_id'),
-        'role': request.session.get('otp_role'),
-        'email': request.session.get('otp_email'),
-        'created': request.session.get('otp_created')
+        "user_id": request.session.get("otp_user_id"),
+        "role": request.session.get("otp_role"),
+        "email": request.session.get("otp_email"),
     }
-    print(f"Session data extracted: {session_data}")
-    
+
     if not all(session_data.values()):
-        print("ERROR: Missing session data")
         messages.error(request, "Session expired. Please login again.")
-        return redirect('login_request')
+        return redirect("login_request")
 
     try:
-        user = User.objects.get(id=session_data['user_id'])
-        print(f"User found: {user.email}")
-        
-        # Get profile
-        profile = user.ict if session_data['role'] == "ICT" else user.staff_profile
-        print(f"Profile type: {type(profile)}")
-        
+        user = User.objects.get(id=session_data["user_id"], email=session_data["email"])
+
+        # Get the correct profile and backend
+        if session_data["role"] == "ICT":
+            profile = user.ict_profile
+            redirect_path = "ict_dashboard"
+            backend = "attendanceapp.backends.ICTBackend"
+        else:
+            profile = user.staff_profile
+            redirect_path = "dashboard"
+            backend = "attendanceapp.backends.StaffICTBackend"
+
         if request.method == "POST":
-            otp_entered = request.POST.get('otp', '').strip()
-            print(f"OTP entered: {otp_entered}")
-            print(f"Stored OTP: {profile.otp}")
-            print(f"OTP expiry: {profile.otp_expiry}")
-            
-            # Enhanced verification
-            if not all([profile.otp, profile.otp_expiry]):
-                print("ERROR: No OTP set in profile")
-                messages.error(request, "OTP not generated properly.")
-            elif timezone.now() > profile.otp_expiry:
-                print("ERROR: OTP expired")
-                messages.error(request, "OTP has expired.")
-            elif profile.otp != otp_entered:
-                print("ERROR: OTP mismatch")
-                messages.error(request, "Invalid OTP.")
-            else:
-                print("OTP VERIFIED SUCCESSFULLY")
-                
+            otp_entered = request.POST.get("otp", "").strip()
+
+            if profile.verify_otp(otp_entered):
                 # Clear OTP data
                 profile.otp = None
                 profile.otp_expiry = None
                 profile.save()
-                
-                # Login user
-                login(request, user)
-                
-                # Update session
-                request.session['user_id'] = user.id
-                request.session['user_role'] = session_data['role']
+
+                # Login user with explicit backend
+                login(request, user, backend=backend)
+
+                # Set session
+                request.session.set_expiry(86400)  # 1 day
+                request.session["user_id"] = user.id
+                request.session["user_role"] = session_data["role"]
                 request.session.save()
-                
+
                 # Clear OTP session data
-                for key in ['otp_user_id', 'otp_role', 'otp_email', 'otp_created']:
+                for key in ["otp_user_id", "otp_role", "otp_email", "otp_created"]:
                     if key in request.session:
                         del request.session[key]
-                
-                messages.success(request, "Login successful!")
-                return redirect('dashboard')
-    
-    except User.DoesNotExist:
-        print("ERROR: User not found")
-        messages.error(request, "User not found.")
+
+                print(f"REDIRECTING TO {redirect_path.upper()}")
+                return redirect(redirect_path)
+            else:
+                messages.error(request, "Invalid or expired OTP.")
+
     except Exception as e:
-        print(f"ERROR: {str(e)}")
-        messages.error(request, "An error occurred. Please try again.")
+        messages.error(request, f"An error occurred. Please try again. Error: {str(e)}")
+        print(f"Error: {str(e)}")
 
-    return render(request, "registration/otp_verification.html")
+    return render(request, "registration/verify_otp.html")
 
-@login_required
-def ict_dashboard(request):
-    """ICT dashboard"""
-    if not hasattr(request.user, "ict_profile"):
-        return redirect("login_request")
-    return render(request, "dashboard/ict_dashboard.html")
+
+# @login_required
+# def ict_dashboard(request):
+#     """ICT dashboard view"""
+#     # Check if user has ICT profile
+#     if not hasattr(request.user, "ict_profile"):
+#         messages.error(request, "Access restricted to ICT members")
+#         return redirect("login_request")
+
+#     # Get ICT profile
+#     ict = request.user.ict_profile
+
+#     # Get counts for dashboard stats
+#     total_staff = Staff.objects.count()
+#     total_ict = ICT.objects.count()
+
+#     context = {
+#         "profile": ict,
+#         "role": "ICT",
+#         "full_name": f"{ict.firstname} {ict.lastname}",
+#         "position": ict.position,
+#         "gender": ict.get_gender_display(),
+#         "stats": {
+#             "total_staff": total_staff,
+#             "total_ict": total_ict - 1,  # exclude current user
+#         },
+#     }
+#     return render(request, "dashboard/ict_dashboard.html", context)

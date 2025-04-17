@@ -133,10 +133,10 @@ class Staff(models.Model):
 
     class Meta:
         indexes = [
-            models.Index(fields=['otp']),
-            models.Index(fields=['otp_expiry']),
+            models.Index(fields=["otp"]),
+            models.Index(fields=["otp_expiry"]),
         ]
-        
+
     def save(self, *args, **kwargs):
         # Ensure email matches user email
         if self.user and self.email != self.user.email:
@@ -162,16 +162,16 @@ class Staff(models.Model):
         """Verify OTP with proper null checks"""
         if not self.otp or not self.otp_expiry:
             return False
-            
+
         if timezone.now() > self.otp_expiry:
             return False
-            
+
         if self.otp == otp:
             self.otp = None
             self.otp_expiry = None
             self.save()
             return True
-            
+
         return False
 
     def __str__(self):
@@ -201,7 +201,9 @@ class ICT(models.Model):
     firstname = models.CharField(max_length=50)
     lastname = models.CharField(max_length=50)
     position = models.CharField(max_length=100)
-    user = models.OneToOneField(User, on_delete=models.CASCADE)
+    user = models.OneToOneField(
+        User, on_delete=models.CASCADE, related_name="ict_profile"
+    )
     otp = models.CharField(max_length=6, null=True, blank=True)
     otp_expiry = models.DateTimeField(null=True, blank=True)
 
@@ -210,34 +212,34 @@ class ICT(models.Model):
         self.otp_expiry = timezone.now() + timedelta(minutes=30)
         self.save()
         return self.otp
+
     class Meta:
         indexes = [
-            models.Index(fields=['otp']),
-            models.Index(fields=['otp_expiry']),
+            models.Index(fields=["otp"]),
+            models.Index(fields=["otp_expiry"]),
         ]
+
     # In both Staff and ICT models
     def verify_otp(self, otp):
         """Verify OTP with proper null checks"""
         if not self.otp or not self.otp_expiry:
             return False
-            
+
         if timezone.now() > self.otp_expiry:
             return False
-            
+
         if self.otp == otp:
             self.otp = None
             self.otp_expiry = None
             self.save()
             return True
-            
+
         return False
 
 
 class Location(models.Model):
     name = models.CharField(max_length=100)
     Decription = models.CharField(max_length=100)
-    email = models.EmailField(unique=True)
-    phone = models.CharField(max_length=15, blank=True, null=True)
     date_created = models.DateTimeField(auto_now_add=True)
     date_updated = models.DateTimeField(auto_now=True)
 

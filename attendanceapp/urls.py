@@ -15,10 +15,9 @@ urlpatterns = [
     path('verify-otp/', views.verify_otp, name='verify_otp'),
     path('dashboard/', views.dashboard, name='dashboard'),
 
-
     path('otp-page/', views.display_otp_page, name='otp_page'),  # Simple display view
 
-    path("ict-dashboard/", views.ict_dashboard, name="ict_dashboard"),
+    path("ict-dashboard/", views.login_request, name="login_request"),
     
     path("logout/", views.custom_logout, name="logout"),
     # path("login/", views.LoginUser, name="login"),

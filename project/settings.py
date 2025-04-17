@@ -40,11 +40,10 @@ INSTALLED_APPS = [
     "attendanceapp",
 ]
 
-
 AUTHENTICATION_BACKENDS = [
     "attendanceapp.backends.EmailBackend",
-    "attendanceapp.backends.StaffBackend",
-    "attendanceapp.backends.OtpBackend",
+    "attendanceapp.backends.StaffICTBackend",
+    "attendanceapp.backends.ICTBackend",
     "django.contrib.auth.backends.ModelBackend",  # Keep this as fallback
 ]
 SESSION_ENGINE = "django.contrib.sessions.backends.db"  # Or 'signed_cookies'
@@ -150,10 +149,14 @@ EMAIL_HOST_PASSWORD = (
 )
 
 DEFAULT_FROM_EMAIL = "bakareemmanuel2233@gmail.com"
-# Settings for session management
-SESSION_COOKIE_AGE = 2000  # 1 hour (in seconds)
+
+
+# settings.py
+SESSION_COOKIE_AGE = 86400  # 1 day in seconds
 SESSION_SAVE_EVERY_REQUEST = True
-SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+SESSION_EXPIRE_AT_BROWSER_CLOSE = False
+SESSION_COOKIE_SECURE = False  # True in production
+SESSION_COOKIE_NAME = "staffict_sessionid"  # Distinct session cookie name
 
 # settings.py
 LOGIN_URL = "login_request"  # The name of your login URL pattern
