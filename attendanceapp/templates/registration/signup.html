@@ -49,6 +49,7 @@
     </style>
 </head>
 <body>
+
     <div class="container mt-5">
         {% for message in messages %}
         <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
@@ -96,7 +97,53 @@
                                 <input type="text" class="form-control" id="lname" name="lname" 
                                        value="{{ request.POST.lname }}" required>
                             </div>
+                            {% comment %} <div class="form-group" id="department-field" style="display: none;">
+                                <label for="department">Department <span class="text-danger">*</span></label>
+                                <select name="department" id="department" class="form-control" required>
+                                    <option value="">-- Select Department --</option>
+                                    {% for dept in departments %}
+                                        <option value="{{ dept.id }}" 
+                                            {% if request.POST.department == dept.id|stringformat:"s" %}selected{% endif %}>
+                                            {{ dept.name }}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
                             
+                            <div class="form-group" id="faculty-field" style="display: none;">
+                                <label for="faculty">Faculty <span class="text-danger">*</span></label>
+                                <select name="faculty" id="faculty" class="form-control" required>
+                                    <option value="">-- Select Faculty --</option>
+                                    {% for faculty in faculties %}
+                                        <option value="{{ faculty.id }}" 
+                                            {% if request.POST.faculty == faculty.id|stringformat:"s" %}selected{% endif %}>
+                                            {{ faculty.name }}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                            </div>                             {% endcomment %}
+                            <!-- TEMPORARY DEBUG - Add at top of your template -->
+                            <div class="container">
+                                <div class="alert alert-info">
+                                    <h4>Debug Information</h4>
+                                    <p>Departments in context: {{ departments|length }}</p>
+                                    <ul>
+                                        {% for dept in departments %}
+                                            <li>{{ dept.id }}: {{ dept.name }}</li>
+                                        {% empty %}
+                                            <li>No departments found</li>
+                                        {% endfor %}
+                                    </ul>
+                                    <p>Faculties in context: {{ faculties|length }}</p>
+                                    <ul>
+                                        {% for faculty in faculties %}
+                                            <li>{{ faculty.id }}: {{ faculty.name }}</li>
+                                        {% empty %}
+                                            <li>No faculties found</li>
+                                        {% endfor %}
+                                    </ul>
+                                </div>
+                            </div>
                             <div class="form-group">
                                 <label for="email">Email</label>
                                 <input type="email" class="form-control" id="email" name="email" 
@@ -125,8 +172,32 @@
             </div>
         </div>
     </div>
+    <script>
+        // Show/hide fields based on role selection
+        document.getElementById('role').addEventListener('change', function() {
+            const role = this.value;
+            const deptField = document.getElementById('department-field');
+            const facultyField = document.getElementById('faculty-field');
+            const positionField = document.getElementById('position-field');
+            
+            // Show department and faculty only for Staff
+            deptField.style.display = role === 'Staff' ? 'block' : 'none';
+            facultyField.style.display = role === 'Staff' ? 'block' : 'none';
+            
+            // Show position for Staff and ICT
+            positionField.style.display = (role === 'Staff' || role === 'ICT') ? 'block' : 'none';
+            
+            // Make required only for Staff
+            deptField.querySelector('select').required = role === 'Staff';
+            facultyField.querySelector('select').required = role === 'Staff';
+        });
+        
+        // Trigger change event on page load in case of form re-submission
+        document.getElementById('role').dispatchEvent(new Event('change'));
+        </script>
+        
     {% comment %} Include Bootstrap JS and jQuery  {% endcomment %}
     <script src="https://code.jquery.com/jquery-3.3.1.slim.min.js"></script>
-    <script src="https://stackpath.bootstrapcdn.com/bootstrap/4.3.1/js/bootstrap.min.js"></script>
+    <script src="https://stackpath.bootstrapcdn.com/bootstrap/4.3.1/js/bootstrap.min.js"></script> 
 </body>
 </html>

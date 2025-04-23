@@ -8,7 +8,61 @@ from django.utils.timezone import now
 from datetime import timedelta
 from django.utils import timezone
 import random
+
 # Create your models here.
+from django.db.models.signals import pre_save
+from django.dispatch import receiver
+from django.contrib.auth import get_user_model
+
+User = get_user_model()
+
+
+class Session(models.Model):
+    user = models.ForeignKey("People", on_delete=models.CASCADE)
+    year = models.IntegerField()
+    session = models.CharField(max_length=50, unique=True)
+    status = models.CharField(
+        max_length=20,
+        choices=[("active", "Active"), ("inactive", "Inactive")],
+        default="inactive",
+    )
+
+    def __str__(self):
+        return f"{self.session} ({self.status})"
+
+    def save(self, *args, **kwargs):
+        # Ensure only one active session at a time
+        if self.status == "active":
+            Session.objects.exclude(pk=self.pk).update(status="inactive")
+        super().save(*args, **kwargs)
+
+
+class Department(models.Model):
+    """Academic department (e.g., Computer Science)"""
+
+    name = models.CharField(max_length=200, unique=True)
+
+    def __str__(self):
+        return self.name
+
+
+class Faculty(models.Model):
+    """Academic faculty (e.g., Science & Technology)"""
+
+    name = models.CharField(max_length=200, unique=True)
+
+    def __str__(self):
+        return self.name
+
+
+# Signal to ensure only one active session at a time
+@receiver(pre_save, sender=Session)
+def enforce_one_active_session(sender, instance, **kwargs):
+    if instance.status == "active":
+        # Deactivate any other active session for the same user
+        Session.objects.filter(user=instance.user, status="active").update(
+            status="inactive"
+        )
 
 
 class People(models.Model):
@@ -17,7 +71,7 @@ class People(models.Model):
         ("Female", "Female"),
         ("Other", "Other"),
     ]
-
+    department = models.ForeignKey(Department, on_delete=models.CASCADE)
     user_id = models.OneToOneField(User, on_delete=models.CASCADE)
 
     # Enhanced email validation
@@ -33,6 +87,7 @@ class People(models.Model):
 
     firstname = models.CharField(max_length=50)
     lastname = models.CharField(max_length=50)
+    faculty = models.ForeignKey(Faculty, on_delete=models.CASCADE)
 
     # Enhanced phone validation
     phone_regex = RegexValidator(
@@ -97,87 +152,6 @@ class People(models.Model):
         return f"{self.firstname} {self.lastname}"
 
 
-class Staff(models.Model):
-    GENDER_CHOICES = [
-        ("Male", "Male"),
-        ("Female", "Female"),
-        ("Other", "Other"),
-    ]
-
-    user = models.OneToOneField(
-        User, on_delete=models.CASCADE, related_name="staff_profile"
-    )
-    gender = models.CharField(
-        max_length=10, choices=GENDER_CHOICES, null=True, blank=True
-    )
-    email = models.EmailField(
-        unique=True,
-        validators=[
-            RegexValidator(
-                regex=r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$",
-                message="Enter a valid email address",
-            )
-        ],
-    )
-    firstname = models.CharField(max_length=50)
-    lastname = models.CharField(max_length=50)
-    department = models.CharField(max_length=100)
-    position = models.CharField(max_length=100)
-    otp = models.CharField(max_length=6, null=True, blank=True)
-    otp_expiry = models.DateTimeField(null=True, blank=True)
-
-    class Meta:
-        constraints = [
-            models.UniqueConstraint(fields=["email"], name="unique_staff_email"),
-        ]
-
-    class Meta:
-        indexes = [
-            models.Index(fields=["otp"]),
-            models.Index(fields=["otp_expiry"]),
-        ]
-
-    def save(self, *args, **kwargs):
-        # Ensure email matches user email
-        if self.user and self.email != self.user.email:
-            self.email = self.user.email
-        super().save(*args, **kwargs)
-
-    # @receiver(post_save, sender=User)
-    # def update_profile_email(sender, instance, **kwargs):
-    #     if hasattr(instance, 'staff_profile'):
-    #         instance.staff_profile.email = instance.email
-    #         instance.staff_profile.save()
-    #     if hasattr(instance, 'ict_profile'):
-    #         instance.ict_profile.email = instance.email
-    #         instance.ict_profile.save()
-    def generate_otp(self):
-        self.otp = str(random.randint(100000, 999999))
-        self.otp_expiry = timezone.now() + timedelta(minutes=30)
-        self.save()
-        return self.otp
-
-    # In both Staff and ICT models
-    def verify_otp(self, otp):
-        """Verify OTP with proper null checks"""
-        if not self.otp or not self.otp_expiry:
-            return False
-
-        if timezone.now() > self.otp_expiry:
-            return False
-
-        if self.otp == otp:
-            self.otp = None
-            self.otp_expiry = None
-            self.save()
-            return True
-
-        return False
-
-    def __str__(self):
-        return f"{self.firstname} {self.lastname} ({self.position})"
-
-
 class ICT(models.Model):
     GENDER_CHOICES = [
         ("Male", "Male"),
@@ -207,6 +181,9 @@ class ICT(models.Model):
     otp = models.CharField(max_length=6, null=True, blank=True)
     otp_expiry = models.DateTimeField(null=True, blank=True)
 
+    def __str__(self):
+        return f"{self.user.get_full_name()} (ICT Staff)"
+
     def generate_otp(self):
         self.otp = str(random.randint(100000, 999999))
         self.otp_expiry = timezone.now() + timedelta(minutes=30)
@@ -237,23 +214,192 @@ class ICT(models.Model):
         return False
 
 
+class Staff(models.Model):
+    """Staff member model (teaching/non-teaching)"""
+
+    GENDER_CHOICES = [
+        ("Male", "Male"),
+        ("Female", "Female"),
+        ("Other", "Other"),
+    ]
+
+    user = models.OneToOneField(
+        User, on_delete=models.CASCADE, related_name="staff_profile"
+    )
+    gender = models.CharField(
+        max_length=10, choices=GENDER_CHOICES, null=True, blank=True
+    )
+    email = models.EmailField(
+        unique=True,
+        validators=[
+            RegexValidator(
+                regex=r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$",
+                message="Enter a valid email address",
+            )
+        ],
+    )
+
+    firstname = models.CharField(max_length=50)
+    lastname = models.CharField(max_length=50)
+    faculty = models.ForeignKey(
+        "Faculty",
+        on_delete=models.SET_NULL,
+        null=True,  # Keep null for db, but we'll validate in view
+        related_name="staff_members",
+    )
+    department = models.ForeignKey(
+        "Department",
+        on_delete=models.SET_NULL,
+        null=True,  # Keep null for db, but we'll validate in view
+        related_name="staff_members",
+    )
+
+    session = models.ForeignKey(
+        "Session", on_delete=models.CASCADE, related_name="staff_members"
+    )
+    position = models.CharField(max_length=100)
+    otp = models.CharField(max_length=6, null=True, blank=True)
+    otp_expiry = models.DateTimeField(null=True, blank=True)
+    is_teaching = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["email"], name="unique_staff_email"),
+        ]
+        indexes = [
+            models.Index(fields=["otp"]),
+            models.Index(fields=["otp_expiry"]),
+        ]
+
+    def __str__(self):
+        return f"{self.firstname} {self.lastname} ({self.position})"
+
+    def save(self, *args, **kwargs):
+        """Handle empty department assignment"""
+        if hasattr(self, "department_id") and self.department_id == "":
+            self.department_id = None
+
+        # Ensure email matches user email
+        if self.user and self.email != self.user.email:
+            self.email = self.user.email
+        super().save(*args, **kwargs)
+
+    def generate_otp(self):
+        """Generate and save a new OTP"""
+        self.otp = str(random.randint(100000, 999999))
+        self.otp_expiry = timezone.now() + timedelta(minutes=30)
+        self.save()
+        return self.otp
+
+    def verify_otp(self, otp):
+        """Verify OTP with proper null checks"""
+        if not self.otp or not self.otp_expiry:
+            return False
+
+        if timezone.now() > self.otp_expiry:
+            return False
+
+        if self.otp == otp:
+            self.otp = None
+            self.otp_expiry = None
+            self.save()
+            return True
+
+        return False
+
+
+# class Session(models.Model):
+#     """Academic session (e.g., 2023/2024)"""
+
+#     name = models.CharField(max_length=50, unique=True)
+#     is_active = models.BooleanField(default=False)
+#     start_date = models.DateField()
+#     end_date = models.DateField()
+
+#     class Meta:
+#         ordering = ["-start_date"]
+
+#     def __str__(self):
+#         return self.name
+
+#     def save(self, *args, **kwargs):
+#         # Ensure only one active session at a time
+#         if self.is_active:
+#             Session.objects.exclude(pk=self.pk).update(is_active=False)
+#         super().save(*args, **kwargs)
+
+
 class Location(models.Model):
-    name = models.CharField(max_length=100)
-    Decription = models.CharField(max_length=100)
+    """Physical location where attendance is taken"""
+
+    name = models.CharField(max_length=100, unique=True)
+    description = models.TextField(blank=True)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
     date_created = models.DateTimeField(auto_now_add=True)
     date_updated = models.DateTimeField(auto_now=True)
 
+    def __str__(self):
+        return self.name
 
-class Attendance(models.Model):
-    date = models.CharField(max_length=100)
-    time_in = models.CharField(max_length=100)
-    time_out = models.EmailField(unique=True)
-    location = models.ForeignKey(
-        Location, on_delete=models.CASCADE, related_name="location_of_attendance"
-    )
-    purpose = models.ForeignKey(
-        Location, on_delete=models.CASCADE, related_name="purpose_of_attendance"
-    )
 
+class Course(models.Model):
+    """Academic course (e.g., CSC211 - Introduction to Chemistry)"""
+
+    code = models.CharField(max_length=20, unique=True)
+    title = models.CharField(max_length=200)
+    department = models.ForeignKey(Department, on_delete=models.CASCADE)
+    faculty = models.ForeignKey(Faculty, on_delete=models.CASCADE)
+
+    def __str__(self):
+        return f"{self.code} - {self.title}"
+
+
+class AttendanceEvent(models.Model):
+    """An event where attendance will be taken"""
+
+    name = models.CharField(max_length=200)
+    description = models.TextField(blank=True)
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, null=True, blank=True)
+    location = models.ForeignKey(Location, on_delete=models.CASCADE)
+    creator = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="created_events"
+    )
+    start_time = models.DateTimeField()
+    end_time = models.DateTimeField()
+    session = models.ForeignKey(Session, on_delete=models.CASCADE)
+    is_active = models.BooleanField(default=True)
     date_created = models.DateTimeField(auto_now_add=True)
-    date_updated = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-start_time"]
+
+    def __str__(self):
+        return f"{self.name} at {self.location} ({self.start_time})"
+
+    def clean(self):
+        if self.end_time <= self.start_time:
+            raise ValidationError("End time must be after start time")
+
+
+class AttendanceRecord(models.Model):
+    """Records of individuals attending events"""
+
+    event = models.ForeignKey(
+        AttendanceEvent, on_delete=models.CASCADE, related_name="records"
+    )
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    time_in = models.DateTimeField(auto_now_add=True)
+    time_out = models.DateTimeField(null=True, blank=True)
+    barcode_id = models.CharField(max_length=100, blank=True)  # For ID card scanning
+
+    class Meta:
+        unique_together = ("event", "user")  # Prevent duplicate check-ins
+        ordering = ["-time_in"]
+
+    def __str__(self):
+        return f"{self.user} at {self.event}"
+
+    def duration(self):
+        if self.time_out:
+            return self.time_out - self.time_in
+        return timezone.now() - self.time_in

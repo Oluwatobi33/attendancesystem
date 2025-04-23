@@ -218,6 +218,7 @@ def dashboard(request):
 def RegisterUser(request):
     if request.method == "POST":
         try:
+            # ... [collect basic fields as before] ...
             # Collect form data
             role = request.POST.get("role")
             username = request.POST.get("username").strip()
@@ -226,8 +227,34 @@ def RegisterUser(request):
             email = request.POST.get("email").strip().lower()
             pass1 = request.POST.get("pass1")
             pass2 = request.POST.get("pass2")
-            gender = request.POST.get("gender", None)
-            position = request.POST.get("position", "")
+
+            # Role-specific validation
+            if role == "Staff":
+                department_id = request.POST.get("department", "").strip()
+                faculty_id = request.POST.get("faculty", "").strip()
+
+                if not department_id or not faculty_id:
+                    raise ValidationError(
+                        "Department and Faculty are required for Staff"
+                    )
+
+                try:
+                    department = Department.objects.get(id=department_id)
+                    faculty = Faculty.objects.get(id=faculty_id)
+                except (Department.DoesNotExist, Faculty.DoesNotExist, ValueError):
+                    raise ValidationError("Invalid Department or Faculty selected")
+
+                    # Handle optional fields
+            department_id = request.POST.get("department", "").strip()
+            department = None
+            if department_id:  # Only try to get department if ID was provided
+                try:
+                    department = Department.objects.get(id=department_id)
+                except (Department.DoesNotExist, ValueError):
+                    messages.error(request, "Invalid department selected")
+                    return redirect("signup")
+
+            # ... [rest of your existing validation] ...
 
             # Validate inputs
             if not all([role, username, fname, lname, email, pass1, pass2]):
@@ -273,8 +300,8 @@ def RegisterUser(request):
                     firstname=fname,
                     lastname=lname,
                     email=email,
-                    gender=gender,
                 )
+                # ... [rest of People flow] ...
                 if not verify_email(request, myuser):
                     raise ValidationError("Failed to send verification email")
                 messages.success(
@@ -283,14 +310,15 @@ def RegisterUser(request):
                 return redirect("signin")
 
             elif role == "ICT":
-                ict = ICT.objects.create(
+                ICT.objects.create(
                     user=myuser,
                     firstname=fname,
                     lastname=lname,
                     email=email,
-                    gender=gender,
-                    position=position,
+                    position=request.POST.get("position", "ICT Staff"),
                 )
+                # ... [rest of ICT flow] ...
+
                 otp = ict.generate_otp()
                 request.session["otp_data"] = {
                     "user_id": myuser.id,
@@ -305,15 +333,13 @@ def RegisterUser(request):
                 return redirect("otp_verification")
 
             elif role == "Staff":
-                department = request.POST.get("department", "")
                 staff = Staff.objects.create(
                     user=myuser,
                     firstname=fname,
                     lastname=lname,
                     email=email,
-                    gender=gender,
-                    position=position,
-                    department=department,
+                    department=department,  # This can be None
+                    position="Staff Member",  # Default position
                 )
                 otp = staff.generate_otp()
                 request.session["otp_data"] = {
@@ -337,14 +363,154 @@ def RegisterUser(request):
         except Exception as e:
             messages.error(request, f"An error occurred: {str(e)}")
             return redirect("signup")
+    departments = Department.objects.all()
+    faculties = Faculty.objects.all()
 
-    # Add context for form rendering
+    print(
+        f"DEBUG - Departments: {departments}"
+    )  # Should show your Computer Science department
+    print(f"DEBUG - Faculties: {faculties}")  # Should show your Science faculty
+
+    # Prepare context
     context = {
-        "gender_choices": Staff.GENDER_CHOICES,
-        "position_choices": POSITION_CHOICES,  # Define this if you have specific positions
-        "department_choices": DEPARTMENT_CHOICES,  # Define this if you have specific departments
+        "departments": departments,
+        "faculties": faculties,
     }
     return render(request, "registration/signup.html", context)
+
+
+# def RegisterUser(request):
+#     if request.method == "POST":
+#         try:
+#             # Collect form data
+#             role = request.POST.get("role")
+#             username = request.POST.get("username").strip()
+#             fname = request.POST.get("fname").strip()
+#             lname = request.POST.get("lname").strip()
+#             email = request.POST.get("email").strip().lower()
+#             pass1 = request.POST.get("pass1")
+#             pass2 = request.POST.get("pass2")
+
+#             # Handle optional fields
+#             department_id = request.POST.get("department", "").strip()
+#             department = None
+#             if department_id:  # Only try to get department if ID was provided
+#                 try:
+#                     department = Department.objects.get(id=department_id)
+#                 except (Department.DoesNotExist, ValueError):
+#                     messages.error(request, "Invalid department selected")
+#                     return redirect("signup")
+
+#             # Validate inputs
+#             if not all([role, username, fname, lname, email, pass1, pass2]):
+#                 raise ValidationError("All required fields must be filled!")
+
+#             if User.objects.filter(username=username).exists():
+#                 raise ValidationError("Username already exists!")
+
+#             if User.objects.filter(email=email).exists():
+#                 raise ValidationError("Email is already registered!")
+
+#             if len(username) > 20:
+#                 raise ValidationError("Username must be under 20 characters")
+
+#             if pass1 != pass2:
+#                 raise ValidationError("Passwords don't match!")
+
+#             if not re.match(r"^[a-zA-Z0-9_]+$", username):
+#                 raise ValidationError("Username must be alphanumeric")
+
+#             if len(pass1) < 8:
+#                 raise ValidationError("Password must be at least 8 characters")
+
+#             try:
+#                 validate_email(email)
+#             except ValidationError:
+#                 raise ValidationError("Invalid email format")
+
+#             # Create user
+#             myuser = User.objects.create_user(
+#                 username=username,
+#                 email=email,
+#                 password=pass1,
+#                 first_name=fname,
+#                 last_name=lname,
+#                 is_active=False,
+#             )
+
+#             # Role-specific processing
+#             if role == "People":
+#                 People.objects.create(
+#                     user_id=myuser,
+#                     firstname=fname,
+#                     lastname=lname,
+#                     email=email,
+#                 )
+#                 if not verify_email(request, myuser):
+#                     raise ValidationError("Failed to send verification email")
+#                 messages.success(
+#                     request, "Account created! Please check your email to verify."
+#                 )
+#                 return redirect("signin")
+
+#             elif role == "ICT":
+#                 ict = ICT.objects.create(
+#                     user=myuser,
+#                     firstname=fname,
+#                     lastname=lname,
+#                     email=email,
+#                     position="ICT Staff",  # Default position
+#                 )
+#                 otp = ict.generate_otp()
+#                 request.session["otp_data"] = {
+#                     "user_id": myuser.id,
+#                     "otp": otp,
+#                     "role": role,
+#                     "attempts": 0,
+#                     "created_at": str(timezone.now()),
+#                 }
+#                 if not send_otp_email(email, otp):
+#                     raise ValidationError("Failed to send OTP email")
+#                 messages.info(request, f"OTP sent to {email}")
+#                 return redirect("otp_verification")
+
+#             elif role == "Staff":
+#                 staff = Staff.objects.create(
+#                     user=myuser,
+#                     firstname=fname,
+#                     lastname=lname,
+#                     email=email,
+#                     department=department,  # This can be None
+#                     position="Staff Member",  # Default position
+#                 )
+#                 otp = staff.generate_otp()
+#                 request.session["otp_data"] = {
+#                     "user_id": myuser.id,
+#                     "otp": otp,
+#                     "role": role,
+#                     "attempts": 0,
+#                     "created_at": str(timezone.now()),
+#                 }
+#                 if not send_otp_email(email, otp):
+#                     raise ValidationError("Failed to send OTP email")
+#                 messages.info(request, f"OTP sent to {email}")
+#                 return redirect("otp_verification")
+
+#             else:
+#                 raise ValidationError("Invalid role selected")
+
+#         except ValidationError as e:
+#             messages.error(request, str(e))
+#             return redirect("signup")
+#         except Exception as e:
+#             messages.error(request, f"An error occurred: {str(e)}")
+#             return redirect("signup")
+
+#     # Add context for form rendering
+#     context = {
+#         "departments": Department.objects.all(),
+#     }
+#     return render(request, "registration/signup.html", context)
 
 
 def verify_email(request, token):
