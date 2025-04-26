@@ -321,40 +321,53 @@ class Staff(models.Model):
 
         return False
 
-
-# class Session(models.Model):
-#     """Academic session (e.g., 2023/2024)"""
-
-#     name = models.CharField(max_length=50, unique=True)
-#     is_active = models.BooleanField(default=False)
-#     start_date = models.DateField()
-#     end_date = models.DateField()
-
-#     class Meta:
-#         ordering = ["-start_date"]
-
-#     def __str__(self):
-#         return self.name
-
-#     def save(self, *args, **kwargs):
-#         # Ensure only one active session at a time
-#         if self.is_active:
-#             Session.objects.exclude(pk=self.pk).update(is_active=False)
-#         super().save(*args, **kwargs)
-
-
 class Location(models.Model):
     """Physical location where attendance is taken"""
-
     name = models.CharField(max_length=100, unique=True)
     description = models.TextField(blank=True)
-    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
+    
+    # Track creator type and reference
+    created_by_user = models.ForeignKey(
+        User, 
+        on_delete=models.SET_NULL, 
+        null=True,
+        related_name='created_locations'
+    )
+    created_by_staff = models.ForeignKey(
+        'Staff',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='created_locations'
+    )
+    created_by_ict = models.ForeignKey(
+        'ICT',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='created_locations'
+    )
+    
     date_created = models.DateTimeField(auto_now_add=True)
     date_updated = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-date_created']
 
     def __str__(self):
         return self.name
 
+    def save(self, *args, **kwargs):
+        """Automatically set creator based on user role"""
+        if not self.pk:  # Only on creation
+            user = self.created_by_user
+            if hasattr(user, 'ict_profile'):
+                self.created_by_ict = user.ict_profile
+            elif hasattr(user, 'staff_profile'):
+                self.created_by_staff = user.staff_profile
+        super().save(*args, **kwargs)
+        
+        
 
 class Course(models.Model):
     """Academic course (e.g., CSC211 - Introduction to Chemistry)"""
@@ -370,14 +383,32 @@ class Course(models.Model):
 
 class AttendanceEvent(models.Model):
     """An event where attendance will be taken"""
-
     name = models.CharField(max_length=200)
     description = models.TextField(blank=True)
     course = models.ForeignKey(Course, on_delete=models.CASCADE, null=True, blank=True)
     location = models.ForeignKey(Location, on_delete=models.CASCADE)
-    creator = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="created_events"
+    
+    # Track creator type and reference
+    creator_user = models.ForeignKey(
+        User, 
+        on_delete=models.CASCADE, 
+        related_name="created_events"
     )
+    creator_staff = models.ForeignKey(
+        'Staff',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='created_events'
+    )
+    creator_ict = models.ForeignKey(
+        'ICT',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='created_events'
+    )
+    
     start_time = models.DateTimeField()
     end_time = models.DateTimeField()
     session = models.ForeignKey(Session, on_delete=models.CASCADE)
@@ -394,6 +425,17 @@ class AttendanceEvent(models.Model):
         if self.end_time <= self.start_time:
             raise ValidationError("End time must be after start time")
 
+    def save(self, *args, **kwargs):
+        """Automatically set creator based on user role"""
+        if not self.pk:  # Only on creation
+            user = self.creator_user
+            if hasattr(user, 'ict_profile'):
+                self.creator_ict = user.ict_profile
+            elif hasattr(user, 'staff_profile'):
+                self.creator_staff = user.staff_profile
+        super().save(*args, **kwargs)
+        
+    
 
 class AttendanceRecord(models.Model):
     """Records of individuals attending events"""

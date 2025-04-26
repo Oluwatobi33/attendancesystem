@@ -165,6 +165,8 @@ def login_request(request):
 #     return render(request, "registration/verify_otp.html")
 
 from django.http import JsonResponse
+
+
 @login_required
 def dashboard(request):
     """Dashboard view for both Staff and ICT"""
@@ -299,15 +301,20 @@ def RegisterUser(request):
                 return redirect("signin")
 
             elif role == "ICT":
-                ICT.objects.create(
+                # Create ICT user
+                ict_instance = ICT.objects.create(
                     user=myuser,
                     firstname=fname,
                     lastname=lname,
                     email=email,
-                    session=active_session,  # Assign active session
+                    session=active_session,
                     position=request.POST.get("position", "ICT Staff"),
                 )
-                otp = ict.generate_otp()
+
+                # Generate OTP using the created instance
+                otp = ict_instance.generate_otp()
+
+                # Store OTP data in session
                 request.session["otp_data"] = {
                     "user_id": myuser.id,
                     "otp": otp,
@@ -315,8 +322,11 @@ def RegisterUser(request):
                     "attempts": 0,
                     "created_at": str(timezone.now()),
                 }
+
+                # Send OTP email
                 if not send_otp_email(email, otp):
                     raise ValidationError("Failed to send OTP email")
+
                 messages.info(request, f"OTP sent to {email}")
                 return redirect("verify-otp")
 
@@ -365,15 +375,14 @@ def RegisterUser(request):
     return render(request, "registration/signup.html", context)
 
 
-    
 def get_departments(request):
-    departments = Department.objects.all().values('id', 'name')
-    return JsonResponse({'departments': list(departments)})
+    departments = Department.objects.all().values("id", "name")
+    return JsonResponse({"departments": list(departments)})
+
 
 def get_faculties(request):
-    faculties = Faculty.objects.all().values('id', 'name')
-    return JsonResponse({'faculties': list(faculties)})
-
+    faculties = Faculty.objects.all().values("id", "name")
+    return JsonResponse({"faculties": list(faculties)})
 
 
 # def RegisterUser(request):
@@ -580,6 +589,8 @@ def activate(request, uidb64, token):
 def signin(request):
     return render(request, "registration/signin.html")
 
+def location(request):
+    return render(request, "registration/signin.html")
 
 def custom_logout(request):
     auth_logout(request)  # This calls Django's built-in logout function
@@ -596,67 +607,95 @@ def custom_logout(request):
 
 def verify_otp(request):
     print("\n=== OTP VERIFICATION DEBUG START ===")
+
+    # Get the currently active session
     active_session = Session.objects.filter(status="active").first()
-    # Get session data
+    if not active_session:
+        messages.error(
+            request, "No active session available. Please contact administrator."
+        )
+        return redirect("login_request")
+
+    # Get OTP verification session data
     session_data = {
         "user_id": request.session.get("otp_user_id"),
         "role": request.session.get("otp_role"),
         "email": request.session.get("otp_email"),
     }
 
+    # Validate session data exists
     if not all(session_data.values()):
-        messages.error(request, "Session expired. Please login again.")
+        messages.error(request, "OTP session expired. Please request a new OTP.")
         return redirect("login_request")
 
     try:
+        # Get the user attempting to verify
         user = User.objects.get(id=session_data["user_id"], email=session_data["email"])
 
-        # Get the correct profile and backend
+        # Determine user type and set appropriate profile and redirect
         if session_data["role"] == "ICT":
             profile = user.ict_profile
             redirect_path = "ict_dashboard"
             backend = "attendanceapp.backends.ICTBackend"
-        else:
+        else:  # Staff
             profile = user.staff_profile
             redirect_path = "dashboard"
             backend = "attendanceapp.backends.StaffICTBackend"
 
+        # Handle POST request (OTP submission)
         if request.method == "POST":
             otp_entered = request.POST.get("otp", "").strip()
 
-            if profile.verify_otp(otp_entered):
-                # Clear OTP data
-                profile.otp = None
-                profile.otp_expiry = None
-                profile.save()
+            if not otp_entered:
+                messages.error(request, "Please enter the OTP code.")
+                return render(request, "registration/verify_otp.html")
 
-                # Login user with explicit backend
-                login(request, user, backend=backend)
-
-                # Set session
-                request.session.set_expiry(86400)  # 1 day
-                request.session["user_id"] = user.id
-                request.session["user_role"] = session_data["role"]
-                request.session["current_session"] = {
-                    "id": active_session.id,
-                    "name": active_session.name
-                }
-                request.session.save()
-
-                # Clear OTP session data
-                for key in ["otp_user_id", "otp_role", "otp_email", "otp_created"]:
-                    if key in request.session:
-                        del request.session[key]
-
-                print(f"REDIRECTING TO {redirect_path.upper()}")
-                return redirect(redirect_path)
-            else:
+            # Verify OTP first
+            if not profile.verify_otp(otp_entered):
                 messages.error(request, "Invalid or expired OTP.")
+                return render(request, "registration/verify_otp.html")
 
+            # Then verify session
+            if profile.session != active_session:
+                messages.error(
+                    request,
+                    "Your account is not associated with the current active session. "
+                    "Please contact administrator.",
+                )
+                return redirect("login_request")
+
+            # If all checks pass, log the user in
+            login(request, user, backend=backend)
+
+            # Set user session data
+            request.session.update(
+                {
+                    "user_id": user.id,
+                    "user_role": session_data["role"],
+                    "current_session": {
+                        "id": active_session.id,
+                        "name": active_session.name,
+                    },
+                    "session_expiry": timezone.now() + timedelta(days=1),
+                }
+            )
+
+            # Clear OTP session data
+            for key in ["otp_user_id", "otp_role", "otp_email", "otp_created"]:
+                request.session.pop(key, None)
+
+            print(f"OTP VERIFICATION SUCCESS - REDIRECTING TO {redirect_path.upper()}")
+            return redirect(redirect_path)
+
+    except User.DoesNotExist:
+        messages.error(request, "User account not found. Please register first.")
+        return redirect("signup")
     except Exception as e:
-        messages.error(request, f"An error occurred. Please try again. Error: {str(e)}")
-        print(f"Error: {str(e)}")
+        messages.error(request, f"An error occurred during verification: {str(e)}")
+        print(f"OTP VERIFICATION ERROR: {str(e)}")
+        return redirect("login_request")
 
+    # GET request - show OTP verification form
     return render(request, "registration/verify_otp.html")
 
 
