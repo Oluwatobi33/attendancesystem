@@ -597,14 +597,6 @@ def custom_logout(request):
     messages.success(request, "Logged out successfully!")
     return redirect(reverse("login"))  # Redirect to login page after logout
 
-
-
-            if profile.verify_otp(otp_entered):
-                # Verify session matches active session
-                if profile.session != active_session:
-                    messages.error(request, "Your account is not associated with the current active session")
-                    return redirect("login_request")
-
 def verify_otp(request):
     print("\n=== OTP VERIFICATION DEBUG START ===")
 
