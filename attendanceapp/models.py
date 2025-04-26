@@ -17,24 +17,7 @@ from django.contrib.auth import get_user_model
 User = get_user_model()
 
 
-class Session(models.Model):
-    user = models.ForeignKey("People", on_delete=models.CASCADE)
-    year = models.IntegerField()
-    session = models.CharField(max_length=50, unique=True)
-    status = models.CharField(
-        max_length=20,
-        choices=[("active", "Active"), ("inactive", "Inactive")],
-        default="inactive",
-    )
 
-    def __str__(self):
-        return f"{self.session} ({self.status})"
-
-    def save(self, *args, **kwargs):
-        # Ensure only one active session at a time
-        if self.status == "active":
-            Session.objects.exclude(pk=self.pk).update(status="inactive")
-        super().save(*args, **kwargs)
 
 
 class Department(models.Model):
@@ -53,17 +36,6 @@ class Faculty(models.Model):
 
     def __str__(self):
         return self.name
-
-
-# Signal to ensure only one active session at a time
-@receiver(pre_save, sender=Session)
-def enforce_one_active_session(sender, instance, **kwargs):
-    if instance.status == "active":
-        # Deactivate any other active session for the same user
-        Session.objects.filter(user=instance.user, status="active").update(
-            status="inactive"
-        )
-
 
 class People(models.Model):
     GENDER_CHOICES = [
@@ -152,6 +124,36 @@ class People(models.Model):
         return f"{self.firstname} {self.lastname}"
 
 
+from django.db import models
+from django.db.models.signals import pre_save
+from django.dispatch import receiver
+
+class Session(models.Model):
+    year = models.IntegerField()
+    session = models.CharField(max_length=50, unique=True)
+    status = models.CharField(
+        max_length=20,
+        choices=[("active", "Active"), ("inactive", "Inactive")],
+        default="inactive",
+    )
+
+    def __str__(self):
+        return f"{self.session} ({self.status})"
+
+    def save(self, *args, **kwargs):
+        # Ensure only one active session at a time
+        if self.status == "active":
+            Session.objects.exclude(pk=self.pk).update(status="inactive")
+        super().save(*args, **kwargs)
+
+@receiver(pre_save, sender=Session)
+def enforce_one_active_session(sender, instance, **kwargs):
+    if instance.status == "active":
+        # Deactivate any other active sessions (system-wide)
+        Session.objects.exclude(pk=instance.pk).filter(status="active").update(
+            status="inactive"
+        )
+
 class ICT(models.Model):
     GENDER_CHOICES = [
         ("Male", "Male"),
@@ -175,6 +177,14 @@ class ICT(models.Model):
     firstname = models.CharField(max_length=50)
     lastname = models.CharField(max_length=50)
     position = models.CharField(max_length=100)
+    session = models.ForeignKey(
+        Session,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="ict_members"
+    )
+    # ..
     user = models.OneToOneField(
         User, on_delete=models.CASCADE, related_name="ict_profile"
     )
@@ -226,6 +236,13 @@ class Staff(models.Model):
     user = models.OneToOneField(
         User, on_delete=models.CASCADE, related_name="staff_profile"
     )
+    session = models.ForeignKey(
+        Session,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="staff_members"
+    )
     gender = models.CharField(
         max_length=10, choices=GENDER_CHOICES, null=True, blank=True
     )
@@ -254,9 +271,6 @@ class Staff(models.Model):
         related_name="staff_members",
     )
 
-    session = models.ForeignKey(
-        "Session", on_delete=models.CASCADE, related_name="staff_members"
-    )
     position = models.CharField(max_length=100)
     otp = models.CharField(max_length=6, null=True, blank=True)
     otp_expiry = models.DateTimeField(null=True, blank=True)

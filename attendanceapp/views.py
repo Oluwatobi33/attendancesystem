@@ -164,7 +164,7 @@ def login_request(request):
 
 #     return render(request, "registration/verify_otp.html")
 
-
+from django.http import JsonResponse
 @login_required
 def dashboard(request):
     """Dashboard view for both Staff and ICT"""
@@ -214,11 +214,10 @@ def dashboard(request):
 
     return render(request, "registration/dashboard.html", context)
 
-
 def RegisterUser(request):
+    active_session = Session.objects.filter(status="active").first()
     if request.method == "POST":
         try:
-            # ... [collect basic fields as before] ...
             # Collect form data
             role = request.POST.get("role")
             username = request.POST.get("username").strip()
@@ -228,38 +227,28 @@ def RegisterUser(request):
             pass1 = request.POST.get("pass1")
             pass2 = request.POST.get("pass2")
 
+            # Validate inputs
+            if not all([role, username, fname, lname, email, pass1, pass2]):
+                raise ValidationError("All required fields must be filled!")
+
             # Role-specific validation
             if role == "Staff":
                 department_id = request.POST.get("department", "").strip()
                 faculty_id = request.POST.get("faculty", "").strip()
 
                 if not department_id or not faculty_id:
-                    raise ValidationError(
-                        "Department and Faculty are required for Staff"
-                    )
+                    raise ValidationError("Department and Faculty are required for Staff")
 
                 try:
                     department = Department.objects.get(id=department_id)
                     faculty = Faculty.objects.get(id=faculty_id)
                 except (Department.DoesNotExist, Faculty.DoesNotExist, ValueError):
                     raise ValidationError("Invalid Department or Faculty selected")
+            else:
+                department = None
+                faculty = None
 
-                    # Handle optional fields
-            department_id = request.POST.get("department", "").strip()
-            department = None
-            if department_id:  # Only try to get department if ID was provided
-                try:
-                    department = Department.objects.get(id=department_id)
-                except (Department.DoesNotExist, ValueError):
-                    messages.error(request, "Invalid department selected")
-                    return redirect("signup")
-
-            # ... [rest of your existing validation] ...
-
-            # Validate inputs
-            if not all([role, username, fname, lname, email, pass1, pass2]):
-                raise ValidationError("All required fields must be filled!")
-
+            # Common validations
             if User.objects.filter(username=username).exists():
                 raise ValidationError("Username already exists!")
 
@@ -296,12 +285,12 @@ def RegisterUser(request):
             # Role-specific processing
             if role == "People":
                 People.objects.create(
-                    user_id=myuser,
+                    user=myuser,
                     firstname=fname,
                     lastname=lname,
                     email=email,
+                    session=active_session,  # Assign active session
                 )
-                # ... [rest of People flow] ...
                 if not verify_email(request, myuser):
                     raise ValidationError("Failed to send verification email")
                 messages.success(
@@ -315,10 +304,9 @@ def RegisterUser(request):
                     firstname=fname,
                     lastname=lname,
                     email=email,
+                    session=active_session,  # Assign active session
                     position=request.POST.get("position", "ICT Staff"),
                 )
-                # ... [rest of ICT flow] ...
-
                 otp = ict.generate_otp()
                 request.session["otp_data"] = {
                     "user_id": myuser.id,
@@ -330,7 +318,7 @@ def RegisterUser(request):
                 if not send_otp_email(email, otp):
                     raise ValidationError("Failed to send OTP email")
                 messages.info(request, f"OTP sent to {email}")
-                return redirect("otp_verification")
+                return redirect("verify-otp")
 
             elif role == "Staff":
                 staff = Staff.objects.create(
@@ -338,8 +326,9 @@ def RegisterUser(request):
                     firstname=fname,
                     lastname=lname,
                     email=email,
-                    department=department,  # This can be None
-                    position="Staff Member",  # Default position
+                    department=department,
+                    faculty=faculty,
+                    position=request.POST.get("position", "Staff Member"),
                 )
                 otp = staff.generate_otp()
                 request.session["otp_data"] = {
@@ -352,7 +341,7 @@ def RegisterUser(request):
                 if not send_otp_email(email, otp):
                     raise ValidationError("Failed to send OTP email")
                 messages.info(request, f"OTP sent to {email}")
-                return redirect("otp_verification")
+                return redirect("verify-otp")
 
             else:
                 raise ValidationError("Invalid role selected")
@@ -363,20 +352,28 @@ def RegisterUser(request):
         except Exception as e:
             messages.error(request, f"An error occurred: {str(e)}")
             return redirect("signup")
+
+    # GET request - show form
     departments = Department.objects.all()
     faculties = Faculty.objects.all()
 
-    print(
-        f"DEBUG - Departments: {departments}"
-    )  # Should show your Computer Science department
-    print(f"DEBUG - Faculties: {faculties}")  # Should show your Science faculty
-
-    # Prepare context
     context = {
         "departments": departments,
         "faculties": faculties,
+        "active_session": active_session,
     }
     return render(request, "registration/signup.html", context)
+
+
+    
+def get_departments(request):
+    departments = Department.objects.all().values('id', 'name')
+    return JsonResponse({'departments': list(departments)})
+
+def get_faculties(request):
+    faculties = Faculty.objects.all().values('id', 'name')
+    return JsonResponse({'faculties': list(faculties)})
+
 
 
 # def RegisterUser(request):
@@ -590,9 +587,16 @@ def custom_logout(request):
     return redirect(reverse("login"))  # Redirect to login page after logout
 
 
+
+            if profile.verify_otp(otp_entered):
+                # Verify session matches active session
+                if profile.session != active_session:
+                    messages.error(request, "Your account is not associated with the current active session")
+                    return redirect("login_request")
+
 def verify_otp(request):
     print("\n=== OTP VERIFICATION DEBUG START ===")
-
+    active_session = Session.objects.filter(status="active").first()
     # Get session data
     session_data = {
         "user_id": request.session.get("otp_user_id"),
@@ -633,6 +637,10 @@ def verify_otp(request):
                 request.session.set_expiry(86400)  # 1 day
                 request.session["user_id"] = user.id
                 request.session["user_role"] = session_data["role"]
+                request.session["current_session"] = {
+                    "id": active_session.id,
+                    "name": active_session.name
+                }
                 request.session.save()
 
                 # Clear OTP session data

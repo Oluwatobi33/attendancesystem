@@ -9,6 +9,8 @@ urlpatterns = [
     path("register/", views.RegisterUser, name="register"),
     path("activate/<uidb64>/<token>/", views.activate, name="activate"),
     path("signup/", views.signup, name="signup"),
+    path('get-departments/', views.get_departments, name='get_departments'),
+    path('get-faculties/', views.get_faculties, name='get_faculties'),
     path("signin/", views.signin, name="signin"),
 
     path('staff-ict/login/', views.login_request, name='login_request'),
