@@ -324,30 +324,7 @@ class Staff(models.Model):
 class Location(models.Model):
     """Physical location where attendance is taken"""
     name = models.CharField(max_length=100, unique=True)
-    description = models.TextField(blank=True)
-    
-    # Track creator type and reference
-    created_by_user = models.ForeignKey(
-        User, 
-        on_delete=models.SET_NULL, 
-        null=True,
-        related_name='created_locations'
-    )
-    created_by_staff = models.ForeignKey(
-        'Staff',
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name='created_locations'
-    )
-    created_by_ict = models.ForeignKey(
-        'ICT',
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name='created_locations'
-    )
-    
+        
     date_created = models.DateTimeField(auto_now_add=True)
     date_updated = models.DateTimeField(auto_now=True)
 
@@ -360,14 +337,13 @@ class Location(models.Model):
     def save(self, *args, **kwargs):
         """Automatically set creator based on user role"""
         if not self.pk:  # Only on creation
-            user = self.created_by_user
+            user = self.date_created
             if hasattr(user, 'ict_profile'):
                 self.created_by_ict = user.ict_profile
             elif hasattr(user, 'staff_profile'):
                 self.created_by_staff = user.staff_profile
         super().save(*args, **kwargs)
-        
-        
+
 
 class Course(models.Model):
     """Academic course (e.g., CSC211 - Introduction to Chemistry)"""
@@ -416,7 +392,7 @@ class AttendanceEvent(models.Model):
     date_created = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ["-start_time"]
+        ordering = ["name"]
 
     def __str__(self):
         return f"{self.name} at {self.location} ({self.start_time})"
@@ -434,8 +410,6 @@ class AttendanceEvent(models.Model):
             elif hasattr(user, 'staff_profile'):
                 self.creator_staff = user.staff_profile
         super().save(*args, **kwargs)
-        
-    
 
 class AttendanceRecord(models.Model):
     """Records of individuals attending events"""

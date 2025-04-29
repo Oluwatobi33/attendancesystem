@@ -590,7 +590,7 @@ def signin(request):
     return render(request, "registration/signin.html")
 
 def location(request):
-    return render(request, "registration/signin.html")
+    return render(request, "attendance/location.html")
 
 def custom_logout(request):
     auth_logout(request)  # This calls Django's built-in logout function
@@ -637,7 +637,6 @@ def verify_otp(request):
         # Handle POST request (OTP submission)
         if request.method == "POST":
             otp_entered = request.POST.get("otp", "").strip()
-
             if not otp_entered:
                 messages.error(request, "Please enter the OTP code.")
                 return render(request, "registration/verify_otp.html")
@@ -646,7 +645,7 @@ def verify_otp(request):
             if not profile.verify_otp(otp_entered):
                 messages.error(request, "Invalid or expired OTP.")
                 return render(request, "registration/verify_otp.html")
-
+            
             # Then verify session
             if profile.session != active_session:
                 messages.error(
@@ -690,6 +689,53 @@ def verify_otp(request):
     # GET request - show OTP verification form
     return render(request, "registration/verify_otp.html")
 
+
+@login_required
+def create_event(request):
+    if request.method == 'POST':
+        try:
+            # Get form data
+            name = request.POST.get('event_name')
+            description = request.POST.get('description')
+            location_id = request.POST.get('location')
+            start_time = request.POST.get('start_time')
+            end_time = request.POST.get('end_time')
+            
+            # Validate required fields
+            if not all([name, location_id, start_time, end_time]):
+                messages.error(request, "Please fill all required fields")
+                return redirect('create')
+            
+            # Get active session
+            active_session = Session.objects.filter(status="active").first()
+            if not active_session:
+                messages.error(request, "No active session available")
+                return redirect('create')
+            
+            # Create the event
+            event = AttendanceEvent.objects.create(
+                name=name,
+                description=description,
+                location_id=location_id,
+                session=active_session,
+                creator_user=request.user,
+                start_time=start_time,
+                end_time=end_time,
+                is_active=True
+            )
+            
+            messages.success(request, f"Event '{event.name}' created successfully!")
+            return redirect('index')
+            
+        except Exception as e:
+            messages.error(request, f"Error creating event: {str(e)}")
+            return redirect('index')
+    
+    # GET request - show form
+    locations = Location.objects.all()
+    return render(request, 'attendance/create.html', {
+        'locations': locations,
+    })
 
 # @login_required
 # def ict_dashboard(request):

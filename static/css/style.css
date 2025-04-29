@@ -104,3 +104,28 @@ header .current-date{
   background: #f2f2f2;
 }
 
+/* Add these to your existing CSS */
+.card {
+  margin-bottom: 20px;
+  border-radius: 10px;
+}
+
+.card-header {
+  border-radius: 10px 10px 0 0 !important;
+}
+
+.form-control {
+  border-radius: 5px;
+}
+
+.btn-block {
+  border-radius: 5px;
+}
+
+#attendance-result {
+  transition: all 0.3s ease;
+}
+
+.img-thumbnail {
+  border-radius: 50%;
+}

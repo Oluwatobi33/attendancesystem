@@ -193,12 +193,12 @@
             <span class="sidebar-text">Attendance</span>
           </a>
         </li>
-        <li class="nav-item">
+        {% comment %} <li class="nav-item">
           <a class="nav-link" href="#">
             <i class="fas fa-cog"></i>
             <span class="sidebar-text">Location</span>
           </a>
-        </li>
+        </li> {% endcomment %}
         <li class="nav-item">
           <a class="nav-link" href="#">
             <i class="fas fa-cog"></i>
@@ -206,7 +206,7 @@
           </a>
         </li>
         <li class="nav-item">
-          <a class="nav-link" href="#">
+          <a class="nav-link" href="{% url 'create' %}">
             <i class="fas fa-cog"></i>
             <span class="sidebar-text">Set Location</span>
           </a>
@@ -219,7 +219,7 @@
         </li>
       </ul>
     </div>
-
+    {% url 'register' %}">
     <!-- Main Content -->
     <div id="content">
       <!-- Top Navigation -->

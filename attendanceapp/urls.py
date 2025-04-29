@@ -4,7 +4,9 @@ from django.contrib.auth import views as auth_views
 from .views import CustomPasswordResetView
 
 urlpatterns = [
+    path("location/", views.create_event, name="event"),
     path("", views.index, name="index"),
+    
     path("dashboard", views.dashboard, name="dashboard"),
     path("register/", views.RegisterUser, name="register"),
     path("activate/<uidb64>/<token>/", views.activate, name="activate"),
