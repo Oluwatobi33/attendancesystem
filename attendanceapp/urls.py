@@ -22,6 +22,9 @@ urlpatterns = [
     path("ict-dashboard/", views.login_request, name="login_request"),
     
     path("logout/", views.custom_logout, name="logout"),
+    
+    path("location/", views.location, name="location"),
+    
     # path("login/", views.LoginUser, name="login"),
     path(
         "password_reset/",

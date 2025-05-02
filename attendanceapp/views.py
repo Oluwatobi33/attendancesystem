@@ -593,7 +593,7 @@ def signin(request):
     return render(request, "registration/signin.html")
 
 def location(request):
-    return render(request, "registration/signin.html")
+    return render(request, "attendance/location.html")
 
 def custom_logout(request):
     auth_logout(request)  # This calls Django's built-in logout function
