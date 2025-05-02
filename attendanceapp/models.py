@@ -44,7 +44,7 @@ class People(models.Model):
     ]
     department = models.ForeignKey(Department, on_delete=models.CASCADE)
     user_id = models.OneToOneField(User, on_delete=models.CASCADE)
-
+    barcode_id = models.CharField(max_length=100, unique=True, blank=True, null=True)
     # Enhanced email validation
     email = models.EmailField(
         unique=True,
@@ -333,6 +333,16 @@ class Location(models.Model):
     def __str__(self):
         return self.name
 
+    def save(self, *args, **kwargs):
+        """Automatically set creator based on user role"""
+        if not self.pk:  # Only on creation
+            user = self.date_created
+            if hasattr(user, "ict_profile"):
+                self.created_by_ict = user.ict_profile
+            elif hasattr(user, "staff_profile"):
+                self.created_by_staff = user.staff_profile
+        super().save(*args, **kwargs)
+
 
 class Course(models.Model):
     """Academic course (e.g., CSC211 - Introduction to Chemistry)"""
@@ -353,6 +363,10 @@ class AttendanceEvent(models.Model):
     description = models.TextField(blank=True)
     course = models.ForeignKey(Course, on_delete=models.CASCADE, null=True, blank=True)
     location = models.ForeignKey(Location, on_delete=models.CASCADE)
+
+    # Time fields
+    start_time = models.DateTimeField()
+    end_time = models.DateTimeField()
 
     # Track creator type and reference
     creator_user = models.ForeignKey(
@@ -381,7 +395,7 @@ class AttendanceEvent(models.Model):
         ordering = ["name"]
 
     def __str__(self):
-        return f"{self.name} at {self.location} ({self.start_time})"
+        return f"{self.name} at {self.location} ({self.start_time}) ({self.session.session} - {self.start_time.date()})"
 
     def clean(self):
         if self.end_time <= self.start_time:

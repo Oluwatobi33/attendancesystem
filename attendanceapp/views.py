@@ -592,8 +592,10 @@ def activate(request, uidb64, token):
 def signin(request):
     return render(request, "registration/signin.html")
 
+
 def location(request):
     return render(request, "attendance/location.html")
+
 
 def custom_logout(request):
     auth_logout(request)  # This calls Django's built-in logout function
@@ -641,7 +643,6 @@ def verify_otp(request):
         # Handle POST request (OTP submission)
         if request.method == "POST":
             otp_entered = request.POST.get("otp", "").strip()
-
             if not otp_entered:
                 messages.error(request, "Please enter the OTP code.")
                 return render(request, "registration/verify_otp.html")
@@ -693,6 +694,131 @@ def verify_otp(request):
 
     # GET request - show OTP verification form
     return render(request, "registration/verify_otp.html")
+
+
+from django.shortcuts import render, redirect
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.utils.timezone import make_aware
+from datetime import datetime
+from .models import AttendanceEvent, Session, Location
+
+
+@login_required
+def create_event(request):
+    if request.method == "POST":
+        try:
+            # Get form data
+            name = request.POST.get("event_name")
+            description = request.POST.get("description", "").strip()
+            location_id = request.POST.get("location")
+            start_time_str = request.POST.get("start_time")
+            end_time_str = request.POST.get("end_time")
+
+            # Validate required fields
+            if not all([name, location_id, start_time_str, end_time_str]):
+                missing = []
+                if not name:
+                    missing.append("Event Name")
+                if not location_id:
+                    missing.append("Location")
+                if not start_time_str:
+                    missing.append("Start Time")
+                if not end_time_str:
+                    missing.append("End Time")
+                messages.error(
+                    request, f"Missing required fields: {', '.join(missing)}"
+                )
+                return redirect("create")
+
+            # Convert string times to datetime objects
+            try:
+                start_time = make_aware(
+                    datetime.strptime(start_time_str, "%Y-%m-%dT%H:%M")
+                )
+                end_time = make_aware(datetime.strptime(end_time_str, "%Y-%m-%dT%H:%M"))
+
+                if end_time <= start_time:
+                    messages.error(request, "End time must be after start time")
+                    return redirect("create")
+
+            except ValueError as e:
+                messages.error(request, f"Invalid date/time format: {str(e)}")
+                return redirect("create")
+
+            # Get active session
+            active_session = Session.objects.filter(status="active").first()
+            if not active_session:
+                messages.error(request, "No active session available")
+                return redirect("create")
+
+            # Create the event
+            event = AttendanceEvent.objects.create(
+                name=name,
+                description=description,
+                location_id=location_id,
+                session=active_session,
+                creator_user=request.user,
+                start_time=start_time,
+                end_time=end_time,
+                is_active=True,
+            )
+
+            # Deactivate other events for this session
+            AttendanceEvent.objects.filter(
+                session=active_session, is_active=True
+            ).exclude(pk=event.pk).update(is_active=False)
+
+            # Show success message and event details
+            messages.success(request, f"Event '{event.name}' created successfully!")
+            return render(
+                request,
+                "attendance/create_success.html",
+                {"event": event, "locations": Location.objects.all()},
+            )
+
+        except Exception as e:
+            messages.error(request, f"Error creating event: {str(e)}")
+            return redirect("create")
+
+    # GET request - show form
+    locations = Location.objects.all()
+    return render(request, "attendance/create.html", {"locations": locations})
+
+
+@login_required
+def scan_attendance(request, event_id):
+    event = get_object_or_404(AttendanceEvent, pk=event_id)
+
+    if request.method == "POST":
+        try:
+            barcode = request.POST.get("barcode")
+            student = People.objects.get(barcode_id=barcode)
+
+            record, created = AttendanceRecord.objects.get_or_create(
+                event=event, user=student.user_id, defaults={"barcode_id": barcode}
+            )
+
+            return JsonResponse(
+                {
+                    "success": True,
+                    "name": student.get_full_name(),
+                    "department": student.department.name,
+                    "faculty": student.faculty.name,
+                    "photo_url": student.profile_pic.url if student.profile_pic else "",
+                }
+            )
+
+        except People.DoesNotExist:
+            return JsonResponse(
+                {"success": False, "error": "Student not found"}, status=404
+            )
+        except Exception as e:
+            return JsonResponse({"success": False, "error": str(e)}, status=500)
+
+    return JsonResponse(
+        {"success": False, "error": "Invalid request method"}, status=400
+    )
 
 
 # @login_required

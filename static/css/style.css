@@ -1,106 +1,146 @@
-/* Import Google font - Poppins */
-@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap');
-*{
+body {
+  font-family: 'Segoe UI', sans-serif;
   margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-  font-family: 'Poppins', sans-serif;
+  background: #f6f6f6;
+  color: #333;
 }
-body{
-  display: flex;
-  align-items: center;
-  padding: 0 10px;
-  justify-content: center;
-  min-height: 100vh;
-  background: #9B59B6;
-}
-
-
-.wrapper{
-  width: 450px;
-  background: #fff;
-  border-radius: 10px;
-  box-shadow: 0 15px 40px rgba(0,0,0,0.12);
-}
-.wrapper header{
-  display: flex;
-  align-items: center;
-  padding: 25px 30px 10px;
-  justify-content: space-between;
-}
-header .icons{
-  display: flex;
-}
-header .icons span{
-  height: 38px;
-  width: 38px;
-  margin: 0 1px;
-  cursor: pointer;
-  color: #878787;
+.header {
   text-align: center;
-  line-height: 38px;
-  font-size: 1.9rem;
-  user-select: none;
-  border-radius: 50%;
-}
-.icons span:last-child{
-  margin-right: -10px;
-}
-header .icons span:hover{
-  background: #f2f2f2;
-}
-header .current-date{
-  font-size: 1.45rem;
-  font-weight: 500;
-}
-.calendar{
   padding: 20px;
 }
-.calendar ul{
+.logo {
+  height: 80px;
+}
+.motto {
+  margin-top: 10px;
+  font-style: italic;
+  color: #444;
+}
+.container {
   display: flex;
+  justify-content: center;
+  gap: 40px;
+  padding: 40px;
   flex-wrap: wrap;
-  list-style: none;
+}
+.greeting-card, .calendar-card {
+  border-radius: 16px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+  padding: 30px;
+  background: white;
+}
+.greeting-card {
+  background: linear-gradient(to right, #7e5bef, #6a7ffb);
+  color: white;
+  flex: 1;
+  min-width: 300px;
+  max-width: 500px;
+  position: relative;
+}
+.time {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.avatar {
+  margin: 20px auto;
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: white;
+  padding: 5px;
+}
+.avatar img {
+  width: 100%;
+  border-radius: 50%;
+}
+.greeting-card h1 {
   text-align: center;
 }
-.calendar .days{
+.message {
+  text-align: center;
+  margin-top: 10px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.btn {
+  display: block;
+  margin: 20px auto;
+  background: #dcd6ff;
+  border: none;
+  padding: 10px 20px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.event {
+  text-align: center;
+  margin-top: 20px;
+  color: #eee;
+}
+.calendar-card {
+  background: #fff;
+  flex: 1;
+  min-width: 300px;
+  max-width: 400px;
+}
+.calendar-header {
   margin-bottom: 20px;
 }
-.calendar li{
-  color: #333;
-  width: calc(100% / 7);
-  font-size: 1.07rem;
+.calendar {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: center;
 }
-.calendar .weeks li{
-  font-weight: 500;
-  cursor: default;
+.calendar th,
+.calendar td {
+  padding: 10px;
+  border-radius: 10px;
+  transition: background 0.3s;
 }
-.calendar .days li{
-  z-index: 1;
+.calendar td:hover {
+  background: #f0f0ff;
   cursor: pointer;
-  position: relative;
-  margin-top: 30px;
 }
-.days li.inactive{
-  color: #aaa;
-}
-.days li.active{
-  color: #fff;
-}
-.days li::before{
-  position: absolute;
-  content: "";
-  left: 50%;
-  top: 50%;
-  height: 40px;
-  width: 40px;
-  z-index: -1;
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-}
-.days li.active::before{
-  background: #9B59B6;
-}
-.days li:not(.active):hover::before{
-  background: #f2f2f2;
+.calendar .selected {
+  background: #eef;
+  border: 2px solid #6a7ffb;
+  color: #000;
 }
 
+
+
+
+/* Add to your style.css */
+.event-info {
+  background: #f8f9fa;
+  padding: 1.5rem;
+  border-radius: 8px;
+  margin: 1rem 0;
+}
+
+.event-info h3 {
+  color: #2c3e50;
+  margin-bottom: 1rem;
+}
+
+.event-description {
+  background: white;
+  padding: 1rem;
+  border-left: 4px solid #3498db;
+  margin-bottom: 1rem;
+}
+
+.event-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+}
+
+.event-details p {
+  margin: 0;
+  padding: 0.5rem;
+  background: #e9ecef;
+  border-radius: 4px;
+}
