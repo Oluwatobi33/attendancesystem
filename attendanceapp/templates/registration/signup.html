@@ -49,7 +49,6 @@
     </style>
 </head>
 <body>
-
     <div class="container mt-5">
         {% for message in messages %}
         <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
@@ -97,47 +96,45 @@
                                 <input type="text" class="form-control" id="lname" name="lname" 
                                        value="{{ request.POST.lname }}" required>
                             </div>
-                            
-                            {% comment %} <!-- Department Field (visible only for Staff) -->
-                            <div class="form-group" id="department-field" style="display: none;">
-                                <label for="department">Department <span class="text-danger">*</span></label>
-                                <select name="department" id="department" class="form-control">
-                                    <option value="">-- Select Department --</option>
-                                    {% for dept in departments %}
-                                        <option value="{{ dept.id }}" 
-                                            {% if request.POST.department == dept.id|stringformat:"s" %}selected{% endif %}>
-                                            {{ dept.name }}
-                                        </option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-                            
-                            <!-- Faculty Field (visible only for Staff) -->
-                            <div class="form-group" id="faculty-field" style="display: none;">
-                                <label for="faculty">Faculty <span class="text-danger">*</span></label>
-                                <select name="faculty" id="faculty" class="form-control">
-                                    <option value="">-- Select Faculty --</option>
-                                    {% for faculty in faculties %}
-                                        <option value="{{ faculty.id }}" 
-                                            {% if request.POST.faculty == faculty.id|stringformat:"s" %}selected{% endif %}>
-                                            {{ faculty.name }}
-                                        </option>
-                                    {% endfor %}
-                                </select>
-                            </div> {% endcomment %}
-                            <div class="form-group" id="department-field" style="display: none;">
+                            <div class="form-group">
                                 <label for="department">Department <span class="text-danger">*</span></label>
                                 <select name="department" id="department" class="form-control" required>
-                                    <option value="">Loading departments...</option>
+                                    <option value="">-- Select Department --</option>
+                                    {% for department in departments %}
+                                        <option value="{{ department.id }}">{{ department.name }}</option>
+                                    {% endfor %}
                                 </select>
                             </div>
-                            
                             <!-- Faculty Field (will be populated dynamically) -->
-                            <div class="form-group" id="faculty-field" style="display: none;">
-                                <label for="faculty">Faculty <span class="text-danger">*</span></label>
-                                <select name="faculty" id="faculty" class="form-control" required>
-                                    <option value="">Loading faculties...</option>
+                            <div class="form-group" id="people-fields" style="display: none;">
+                                <!-- Department and Faculty (same as Staff) -->
+                                <div class="form-group">
+                                    <label for="faculty">Faculty <span class="text-danger">*</span></label>
+                                    <select name="faculty" id="faculty" class="form-control" required>
+                                        <option value="">-- Select Faculty --</option>
+                                        {% for faculty in faculties %}
+                                            <option value="{{ faculty.id }}">{{ faculty.name }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label for="phone">Phone <span class="text-danger">*</span></label>
+                                <input type="tel" class="form-control" id="phone" name="phone" 
+                                       placeholder="Format: +234123456789" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="gender">Gender <span class="text-danger">*</span></label>
+                                <select name="gender" id="gender" class="form-control" required>
+                                    <option value="">-- Select Gender --</option>
+                                    <option value="Male">Male</option>
+                                    <option value="Female">Female</option>
+                                    <option value="Other">Other</option>
                                 </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="profile_pic">Profile Picture</label>
+                                <input type="file" class="form-control" id="profile_pic" name="profile_pic">
                             </div>
                             <div class="form-group">
                                 <label for="email">Email</label>
@@ -167,120 +164,130 @@
             </div>
         </div>
     </div>
-<script>
+    <script>
         document.addEventListener('DOMContentLoaded', function() {
+            // Elements
             const roleSelect = document.getElementById('role');
-            const departmentField = document.getElementById('department-field');
-            const facultyField = document.getElementById('faculty-field');
-            const departmentSelect = document.getElementById('department');
+            const peopleFields = document.getElementById('people-fields');
+            const staffFields = document.getElementById('staff-fields');
             const facultySelect = document.getElementById('faculty');
-        
-            function toggleFields() {
-                if (roleSelect.value === 'Staff') {
-                    departmentField.style.display = 'block';
-                    facultyField.style.display = 'block';
+            const departmentSelect = document.getElementById('department');
+            
+            // Function to load all departments (without faculty filtering)
+            async function loadDepartments() {
+                try {
+                    const response = await fetch("{% url 'get_departments' %}");
+                    if (!response.ok) throw new Error('Failed to load departments');
                     
-                    // Load departments and faculties if not already loaded
-                    if (departmentSelect.options.length <= 1) {
-                        loadDepartments();
-                    }
-                    if (facultySelect.options.length <= 1) {
-                        loadFaculties();
-                    }
-                } else {
-                    departmentField.style.display = 'none';
-                    facultyField.style.display = 'none';
+                    const data = await response.json();
+                    
+                    // Clear and repopulate departments
+                    departmentSelect.innerHTML = '<option value="">-- Select Department --</option>';
+                    data.departments.forEach(dept => {
+                        const option = new Option(dept.name, dept.id);
+                        departmentSelect.add(option);
+                    });
+                    
+                    // Set previously selected value if exists
+                    {% if request.POST.department %}
+                        departmentSelect.value = "{{ request.POST.department }}";
+                    {% endif %}
+                } catch (error) {
+                    console.error('Error loading departments:', error);
+                    departmentSelect.innerHTML = '<option value="">Error loading departments</option>';
                 }
             }
-        
-            function loadDepartments() {
-                fetch("{% url 'get_departments' %}")
-                    .then(response => response.json())
-                    .then(data => {
-                        departmentSelect.innerHTML = '<option value="">-- Select Department --</option>';
-                        data.departments.forEach(dept => {
-                            const option = document.createElement('option');
-                            option.value = dept.id;
-                            option.textContent = dept.name;
-                            departmentSelect.appendChild(option);
-                        });
-                        
-                        // Set previously selected value if exists
-                        {% if request.POST.department %}
-                            departmentSelect.value = "{{ request.POST.department }}";
-                        {% endif %}
-                    })
-                    .catch(error => {
-                        console.error('Error loading departments:', error);
-                        departmentSelect.innerHTML = '<option value="">Error loading departments</option>';
+            
+            // Function to load all faculties
+            async function loadFaculties() {
+                try {
+                    const response = await fetch("{% url 'get_faculties' %}");
+                    if (!response.ok) throw new Error('Failed to load faculties');
+                    
+                    const data = await response.json();
+                    
+                    facultySelect.innerHTML = '<option value="">-- Select Faculty --</option>';
+                    data.faculties.forEach(faculty => {
+                        const option = new Option(faculty.name, faculty.id);
+                        facultySelect.add(option);
                     });
+                    
+                    // Set previously selected value if exists
+                    {% if request.POST.faculty %}
+                        facultySelect.value = "{{ request.POST.faculty }}";
+                    {% endif %}
+                } catch (error) {
+                    console.error('Error loading faculties:', error);
+                    facultySelect.innerHTML = '<option value="">Error loading faculties</option>';
+                }
             }
-        
-            function loadFaculties() {
-                fetch("{% url 'get_faculties' %}")
-                    .then(response => response.json())
-                    .then(data => {
-                        facultySelect.innerHTML = '<option value="">-- Select Faculty --</option>';
-                        data.faculties.forEach(faculty => {
-                            const option = document.createElement('option');
-                            option.value = faculty.id;
-                            option.textContent = faculty.name;
-                            facultySelect.appendChild(option);
+            
+            // Function to toggle fields based on role
+            function toggleFields() {
+                const role = roleSelect.value;
+                
+                // Hide all fields first
+                if (peopleFields) peopleFields.style.display = 'none';
+                if (staffFields) staffFields.style.display = 'none';
+                
+                // Reset required attributes
+                const allFields = [
+                    'faculty', 'department', 'phone', 'gender', 
+                    'city', 'state', 'country', 'profile_pic'
+                ];
+                allFields.forEach(field => {
+                    const el = document.getElementById(field);
+                    if (el) el.required = false;
+                });
+                
+                // Show fields based on role
+                if (role === 'People') {
+                    if (peopleFields) {
+                        peopleFields.style.display = 'block';
+                        // Set required fields
+                        ['faculty', 'department', 'phone', 'gender', 'city', 'state', 'country'].forEach(field => {
+                            const el = document.getElementById(field);
+                            if (el) el.required = true;
                         });
-                        
-                        // Set previously selected value if exists
-                        {% if request.POST.faculty %}
-                            facultySelect.value = "{{ request.POST.faculty }}";
-                        {% endif %}
-                    })
-                    .catch(error => {
-                        console.error('Error loading faculties:', error);
-                        facultySelect.innerHTML = '<option value="">Error loading faculties</option>';
-                    });
+                    }
+                    // Load both faculties and departments
+                    loadFaculties();
+                    loadDepartments();
+                } 
+                else if (role === 'Staff') {
+                    if (staffFields) {
+                        staffFields.style.display = 'block';
+                        // Set required fields
+                        ['faculty', 'department'].forEach(field => {
+                            const el = document.getElementById(field);
+                            if (el) el.required = true;
+                        });
+                    }
+                    // Load both faculties and departments
+                    loadFaculties();
+                    loadDepartments();
+                }
+                else {
+                    // For other roles (ICT), hide both fields
+                    if (peopleFields) peopleFields.style.display = 'none';
+                    if (staffFields) staffFields.style.display = 'none';
+                }
             }
-        
-            // Initial toggle based on current role selection
+            
+            // Initial setup
             toggleFields();
             
-            // Add event listener for role changes
+            // Event listeners
             roleSelect.addEventListener('change', toggleFields);
             
             // If coming back with errors, ensure fields are properly set
-            {% if request.POST.role == 'Staff' %}
+            {% if request.POST.role %}
+                roleSelect.value = "{{ request.POST.role }}";
                 toggleFields();
             {% endif %}
         });
-    document.addEventListener('DOMContentLoaded', function() {
-        const roleSelect = document.getElementById('role');
-        const departmentField = document.getElementById('department-field');
-        const facultyField = document.getElementById('faculty-field');
-        
-        // Make department and faculty required when Staff is selected
-        const departmentSelect = document.getElementById('department');
-        const facultySelect = document.getElementById('faculty');
-        
-        function toggleFields() {
-            if (roleSelect.value === 'Staff') {
-                departmentField.style.display = 'block';
-                facultyField.style.display = 'block';
-                departmentSelect.required = true;
-                facultySelect.required = true;
-            } else {
-                departmentField.style.display = 'none';
-                facultyField.style.display = 'none';
-                departmentSelect.required = false;
-                facultySelect.required = false;
-            }
-        }
-        
-        // Initial toggle
-        toggleFields();
-        
-        // Add event listener
-        roleSelect.addEventListener('change', toggleFields);
-    });
-</script>
-    <script src="https://code.jquery.com/jquery-3.3.1.slim.min.js"></script>
+        </script>
+            <script src="https://code.jquery.com/jquery-3.3.1.slim.min.js"></script>
     <script src="https://stackpath.bootstrapcdn.com/bootstrap/4.3.1/js/bootstrap.min.js"></script> 
 </body>
 </html>

@@ -144,3 +144,43 @@ body {
   background: #e9ecef;
   border-radius: 4px;
 }
+
+
+.student-details {
+  background: #f8f9fa;
+  padding: 15px;
+  border-radius: 5px;
+  margin-top: 15px;
+  text-align: left;
+  max-width: 300px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.student-details p {
+  margin-bottom: 8px;
+}
+
+.student-details i {
+  width: 20px;
+  text-align: center;
+  margin-right: 10px;
+  color: #6c757d;
+}
+
+#attendance-result {
+  transition: all 0.3s ease;
+}
+
+.scanner-container {
+  margin: 20px 0;
+  padding: 20px;
+  background: #f8f9fa;
+  border-radius: 5px;
+}
+
+.barcode-image {
+  max-width: 100%;
+  height: auto;
+  margin: 10px 0;
+}

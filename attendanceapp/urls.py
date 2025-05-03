@@ -10,8 +10,8 @@ urlpatterns = [
     path("register/", views.RegisterUser, name="register"),
     path("activate/<uidb64>/<token>/", views.activate, name="activate"),
     path("signup/", views.signup, name="signup"),
-    path("get-departments/", views.get_departments, name="get_departments"),
     path("get-faculties/", views.get_faculties, name="get_faculties"),
+    path("get-departments/", views.get_departments, name="get_departments"),
     path("signin/", views.signin, name="signin"),
     path("staff-ict/login/", views.login_request, name="login_request"),
     path("verify-otp/", views.verify_otp, name="verify_otp"),
@@ -20,7 +20,7 @@ urlpatterns = [
     path("ict-dashboard/", views.login_request, name="login_request"),
     path("logout/", views.custom_logout, name="logout"),
     path("location/", views.location, name="location"),
-    path('scan/<int:event_id>/', views.scan_attendance, name='scan_attendance'),
+    path("scan/<int:event_id>/", views.scan_attendance, name="scan_attendance"),
     # path("login/", views.LoginUser, name="login"),
     path(
         "password_reset/",

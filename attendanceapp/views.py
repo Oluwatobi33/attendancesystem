@@ -63,8 +63,35 @@ class CustomPasswordResetView(PasswordResetView):
         return super().form_valid(form)
 
 
+@login_required
 def index(request):
-    return render(request, "index.html")
+    # Get active session
+    active_session = Session.objects.filter(status="active").first()
+
+    # Get recently created event if exists
+    event = None
+    if "recently_created_event" in request.session:
+        try:
+            event = AttendanceEvent.objects.get(
+                id=request.session["recently_created_event"]
+            )
+            del request.session["recently_created_event"]  # Clear after use
+        except AttendanceEvent.DoesNotExist:
+            pass
+
+    # If no recently created event, get the most recent active event
+    if not event and active_session:
+        event = (
+            AttendanceEvent.objects.filter(
+                session=active_session, is_active=True, end_time__gte=timezone.now()
+            )
+            .order_by("-start_time")
+            .first()
+        )
+
+    return render(
+        request, "index.html", {"current_session": active_session, "event": event}
+    )
 
 
 def signup(request):
@@ -219,22 +246,49 @@ def dashboard(request):
 
 def RegisterUser(request):
     active_session = Session.objects.filter(status="active").first()
+
     if request.method == "POST":
         try:
-            # Collect form data
+            # ========== COLLECT AND VALIDATE COMMON FIELDS ==========
             role = request.POST.get("role")
-            username = request.POST.get("username").strip()
-            fname = request.POST.get("fname").strip()
-            lname = request.POST.get("lname").strip()
-            email = request.POST.get("email").strip().lower()
+            username = request.POST.get("username", "").strip()
+            fname = request.POST.get("fname", "").strip()
+            lname = request.POST.get("lname", "").strip()
+            email = request.POST.get("email", "").strip().lower()
             pass1 = request.POST.get("pass1")
             pass2 = request.POST.get("pass2")
 
-            # Validate inputs
+            # Validate required fields
             if not all([role, username, fname, lname, email, pass1, pass2]):
                 raise ValidationError("All required fields must be filled!")
 
-            # Role-specific validation
+            # Validate username
+            if len(username) > 20:
+                raise ValidationError("Username must be under 20 characters")
+            if not re.match(r"^[a-zA-Z0-9_]+$", username):
+                raise ValidationError(
+                    "Username must be alphanumeric (letters, numbers, underscores)"
+                )
+            if User.objects.filter(username=username).exists():
+                raise ValidationError("Username already exists!")
+
+            # Validate email
+            try:
+                validate_email(email)
+            except ValidationError:
+                raise ValidationError("Invalid email format")
+            if User.objects.filter(email=email).exists():
+                raise ValidationError("Email is already registered!")
+
+            # Validate password
+            if pass1 != pass2:
+                raise ValidationError("Passwords don't match!")
+            if len(pass1) < 8:
+                raise ValidationError("Password must be at least 8 characters")
+
+            # ========== ROLE-SPECIFIC VALIDATION ==========
+            department = faculty = None
+
             if role == "Staff":
                 department_id = request.POST.get("department", "").strip()
                 faculty_id = request.POST.get("faculty", "").strip()
@@ -249,35 +303,42 @@ def RegisterUser(request):
                     faculty = Faculty.objects.get(id=faculty_id)
                 except (Department.DoesNotExist, Faculty.DoesNotExist, ValueError):
                     raise ValidationError("Invalid Department or Faculty selected")
-            else:
-                department = None
-                faculty = None
 
-            # Common validations
-            if User.objects.filter(username=username).exists():
-                raise ValidationError("Username already exists!")
+            elif role == "People":
+                # Validate required fields
+                required_fields = {
+                    "department": "Department is required",
+                    "faculty": "Faculty is required",
+                    "phone": "Phone is required",
+                    "gender": "gender is required",
+                    
+                }
 
-            if User.objects.filter(email=email).exists():
-                raise ValidationError("Email is already registered!")
+                for field, error_msg in required_fields.items():
+                    if not request.POST.get(field):
+                        raise ValidationError(error_msg)
 
-            if len(username) > 20:
-                raise ValidationError("Username must be under 20 characters")
+                # Validate phone format
+                phone = request.POST.get("phone")
+                phone_regex = r"^\+?[0-9]{9,15}$"
+                if not re.match(phone_regex, phone):
+                    raise ValidationError(
+                        "Phone must be in international format (e.g., +234123456789)"
+                    )
 
-            if pass1 != pass2:
-                raise ValidationError("Passwords don't match!")
+                # Get department and faculty
+                try:
+                    department = Department.objects.get(
+                        id=request.POST.get("department")
+                    )
+                    faculty = Faculty.objects.get(id=request.POST.get("faculty"))
+                except (Department.DoesNotExist, Faculty.DoesNotExist, ValueError):
+                    raise ValidationError("Invalid Department or Faculty selected")
 
-            if not re.match(r"^[a-zA-Z0-9_]+$", username):
-                raise ValidationError("Username must be alphanumeric")
+            elif role not in ["ICT", "Staff", "People"]:
+                raise ValidationError("Invalid role selected")
 
-            if len(pass1) < 8:
-                raise ValidationError("Password must be at least 8 characters")
-
-            try:
-                validate_email(email)
-            except ValidationError:
-                raise ValidationError("Invalid email format")
-
-            # Create user
+            # ========== CREATE USER ==========
             myuser = User.objects.create_user(
                 username=username,
                 email=email,
@@ -287,24 +348,39 @@ def RegisterUser(request):
                 is_active=False,
             )
 
-            # Role-specific processing
+            # ========== ROLE-SPECIFIC PROCESSING ==========
             if role == "People":
-                People.objects.create(
-                    user=myuser,
+                # Handle file upload
+                profile_pic = request.FILES.get("profile_pic")
+
+                people = People.objects.create(
+                     user_id=myuser,
                     firstname=fname,
                     lastname=lname,
                     email=email,
-                    session=active_session,  # Assign active session
+                    department=department,
+                    faculty=faculty,
+                    phone=request.POST.get("phone"),
+                    gender=request.POST.get("gender"),
+                    city=request.POST.get("city"),
+                    state=request.POST.get("state"),
+                    country=request.POST.get("country"),
+                    session=active_session,
                 )
+
+                if profile_pic:
+                    people.profile_pic = profile_pic
+                    people.save()
+
                 if not verify_email(request, myuser):
                     raise ValidationError("Failed to send verification email")
+
                 messages.success(
                     request, "Account created! Please check your email to verify."
                 )
                 return redirect("signin")
 
             elif role == "ICT":
-                # Create ICT user
                 ict_instance = ICT.objects.create(
                     user=myuser,
                     firstname=fname,
@@ -314,10 +390,7 @@ def RegisterUser(request):
                     position=request.POST.get("position", "ICT Staff"),
                 )
 
-                # Generate OTP using the created instance
                 otp = ict_instance.generate_otp()
-
-                # Store OTP data in session
                 request.session["otp_data"] = {
                     "user_id": myuser.id,
                     "otp": otp,
@@ -326,7 +399,6 @@ def RegisterUser(request):
                     "created_at": str(timezone.now()),
                 }
 
-                # Send OTP email
                 if not send_otp_email(email, otp):
                     raise ValidationError("Failed to send OTP email")
 
@@ -343,6 +415,7 @@ def RegisterUser(request):
                     faculty=faculty,
                     position=request.POST.get("position", "Staff Member"),
                 )
+
                 otp = staff.generate_otp()
                 request.session["otp_data"] = {
                     "user_id": myuser.id,
@@ -351,19 +424,22 @@ def RegisterUser(request):
                     "attempts": 0,
                     "created_at": str(timezone.now()),
                 }
+
                 if not send_otp_email(email, otp):
                     raise ValidationError("Failed to send OTP email")
+
                 messages.info(request, f"OTP sent to {email}")
                 return redirect("verify-otp")
-
-            else:
-                raise ValidationError("Invalid role selected")
 
         except ValidationError as e:
             messages.error(request, str(e))
             return redirect("signup")
         except Exception as e:
-            messages.error(request, f"An error occurred: {str(e)}")
+            messages.error(request, f"An unexpected error occurred. Please try again.")
+            # Log the error for debugging
+            import logging
+
+            logging.error(f"Registration error: {str(e)}")
             return redirect("signup")
 
     # GET request - show form
@@ -386,140 +462,6 @@ def get_departments(request):
 def get_faculties(request):
     faculties = Faculty.objects.all().values("id", "name")
     return JsonResponse({"faculties": list(faculties)})
-
-
-# def RegisterUser(request):
-#     if request.method == "POST":
-#         try:
-#             # Collect form data
-#             role = request.POST.get("role")
-#             username = request.POST.get("username").strip()
-#             fname = request.POST.get("fname").strip()
-#             lname = request.POST.get("lname").strip()
-#             email = request.POST.get("email").strip().lower()
-#             pass1 = request.POST.get("pass1")
-#             pass2 = request.POST.get("pass2")
-
-#             # Handle optional fields
-#             department_id = request.POST.get("department", "").strip()
-#             department = None
-#             if department_id:  # Only try to get department if ID was provided
-#                 try:
-#                     department = Department.objects.get(id=department_id)
-#                 except (Department.DoesNotExist, ValueError):
-#                     messages.error(request, "Invalid department selected")
-#                     return redirect("signup")
-
-#             # Validate inputs
-#             if not all([role, username, fname, lname, email, pass1, pass2]):
-#                 raise ValidationError("All required fields must be filled!")
-
-#             if User.objects.filter(username=username).exists():
-#                 raise ValidationError("Username already exists!")
-
-#             if User.objects.filter(email=email).exists():
-#                 raise ValidationError("Email is already registered!")
-
-#             if len(username) > 20:
-#                 raise ValidationError("Username must be under 20 characters")
-
-#             if pass1 != pass2:
-#                 raise ValidationError("Passwords don't match!")
-
-#             if not re.match(r"^[a-zA-Z0-9_]+$", username):
-#                 raise ValidationError("Username must be alphanumeric")
-
-#             if len(pass1) < 8:
-#                 raise ValidationError("Password must be at least 8 characters")
-
-#             try:
-#                 validate_email(email)
-#             except ValidationError:
-#                 raise ValidationError("Invalid email format")
-
-#             # Create user
-#             myuser = User.objects.create_user(
-#                 username=username,
-#                 email=email,
-#                 password=pass1,
-#                 first_name=fname,
-#                 last_name=lname,
-#                 is_active=False,
-#             )
-
-#             # Role-specific processing
-#             if role == "People":
-#                 People.objects.create(
-#                     user_id=myuser,
-#                     firstname=fname,
-#                     lastname=lname,
-#                     email=email,
-#                 )
-#                 if not verify_email(request, myuser):
-#                     raise ValidationError("Failed to send verification email")
-#                 messages.success(
-#                     request, "Account created! Please check your email to verify."
-#                 )
-#                 return redirect("signin")
-
-#             elif role == "ICT":
-#                 ict = ICT.objects.create(
-#                     user=myuser,
-#                     firstname=fname,
-#                     lastname=lname,
-#                     email=email,
-#                     position="ICT Staff",  # Default position
-#                 )
-#                 otp = ict.generate_otp()
-#                 request.session["otp_data"] = {
-#                     "user_id": myuser.id,
-#                     "otp": otp,
-#                     "role": role,
-#                     "attempts": 0,
-#                     "created_at": str(timezone.now()),
-#                 }
-#                 if not send_otp_email(email, otp):
-#                     raise ValidationError("Failed to send OTP email")
-#                 messages.info(request, f"OTP sent to {email}")
-#                 return redirect("otp_verification")
-
-#             elif role == "Staff":
-#                 staff = Staff.objects.create(
-#                     user=myuser,
-#                     firstname=fname,
-#                     lastname=lname,
-#                     email=email,
-#                     department=department,  # This can be None
-#                     position="Staff Member",  # Default position
-#                 )
-#                 otp = staff.generate_otp()
-#                 request.session["otp_data"] = {
-#                     "user_id": myuser.id,
-#                     "otp": otp,
-#                     "role": role,
-#                     "attempts": 0,
-#                     "created_at": str(timezone.now()),
-#                 }
-#                 if not send_otp_email(email, otp):
-#                     raise ValidationError("Failed to send OTP email")
-#                 messages.info(request, f"OTP sent to {email}")
-#                 return redirect("otp_verification")
-
-#             else:
-#                 raise ValidationError("Invalid role selected")
-
-#         except ValidationError as e:
-#             messages.error(request, str(e))
-#             return redirect("signup")
-#         except Exception as e:
-#             messages.error(request, f"An error occurred: {str(e)}")
-#             return redirect("signup")
-
-#     # Add context for form rendering
-#     context = {
-#         "departments": Department.objects.all(),
-#     }
-#     return render(request, "registration/signup.html", context)
 
 
 def verify_email(request, token):
@@ -671,7 +613,7 @@ def verify_otp(request):
                     "user_role": session_data["role"],
                     "current_session": {
                         "id": active_session.id,
-                        "name": active_session.name,
+                        "name": active_session.session,
                     },
                     "session_expiry": timezone.now() + timedelta(days=1),
                 }
@@ -769,13 +711,10 @@ def create_event(request):
                 session=active_session, is_active=True
             ).exclude(pk=event.pk).update(is_active=False)
 
-            # Show success message and event details
+            # Store the created event in session for the index page
+            request.session["recently_created_event"] = event.id
             messages.success(request, f"Event '{event.name}' created successfully!")
-            return render(
-                request,
-                "attendance/create_success.html",
-                {"event": event, "locations": Location.objects.all()},
-            )
+            return redirect("index")
 
         except Exception as e:
             messages.error(request, f"Error creating event: {str(e)}")
@@ -792,26 +731,49 @@ def scan_attendance(request, event_id):
 
     if request.method == "POST":
         try:
-            barcode = request.POST.get("barcode")
-            student = People.objects.get(barcode_id=barcode)
+            barcode = request.POST.get("barcode", "").strip()
+            if not barcode:
+                return JsonResponse(
+                    {"success": False, "error": "No barcode provided"}, status=400
+                )
 
+            # Find person by barcode
+            person = People.objects.get(barcode_id=barcode)
+
+            # Create attendance record
             record, created = AttendanceRecord.objects.get_or_create(
-                event=event, user=student.user_id, defaults={"barcode_id": barcode}
+                event=event, person=person, defaults={"barcode_id": barcode}
             )
+
+            if not created:
+                return JsonResponse(
+                    {
+                        "success": False,
+                        "error": f"{person.get_full_name()} already checked in at {record.time_in}",
+                    }
+                )
 
             return JsonResponse(
                 {
                     "success": True,
-                    "name": student.get_full_name(),
-                    "department": student.department.name,
-                    "faculty": student.faculty.name,
-                    "photo_url": student.profile_pic.url if student.profile_pic else "",
+                    "person": {
+                        "name": person.get_full_name(),
+                        "department": person.department.name,
+                        "faculty": person.faculty.name,
+                        "photo_url": person.profile_pic.url
+                        if person.profile_pic
+                        else "",
+                        "email": person.email,
+                        "phone": person.phone,
+                        "matric_number": person.user_id.username,  # Assuming username is matric number
+                    },
                 }
             )
 
         except People.DoesNotExist:
             return JsonResponse(
-                {"success": False, "error": "Student not found"}, status=404
+                {"success": False, "error": "No student found with this barcode"},
+                status=404,
             )
         except Exception as e:
             return JsonResponse({"success": False, "error": str(e)}, status=500)
