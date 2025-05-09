@@ -32,39 +32,93 @@
           attendance by scanning the barcode at the back of your ID card.
         </p>
 
-        {% if current_session %}
+        {% if session %}
         <div class="session-info" data-event-id="{{ event.id|default:'' }}">
           <h3>
-            Current Academic Session: {{ current_session.session }} ({{
-            current_session.year }})
+            Current Academic Session: {{ session.session }} ({{ session.year }})
           </h3>
-
+        
           {% if event %}
           <div class="event-card">
-            <h4>{{ event.name }}</h4>
-
+            <div class="event-header">
+              <h4>{{ event.name }}</h4>
+              <div class="event-time">
+                <span class="badge date-badge">
+                  <i class="fas fa-calendar-alt"></i> {{ event.start_time|date:"M j, Y" }}
+                </span>
+                <span class="badge time-badge">
+                  <i class="fas fa-clock"></i> {{ event.start_time|time:"H:i" }} - {{ event.end_time|time:"H:i" }}
+                </span>
+              </div>
+            </div>
+        
             {% if event.description %}
             <div class="description-box">
-              <p class="event-description">{{ event.description }}</p>
+              <h5>Description:</h5>
+              <p>{{ event.description }}</p>
             </div>
             {% endif %}
-
-            <div class="event-details">
-              <span class="detail">
-                <i class="fas fa-map-marker-alt"></i>
-                {{ event.location.name }}
-              </span>
-              <span class="detail">
-                <i class="fas fa-calendar-alt"></i>
-                {{ event.start_time|date:"M j, Y" }}
-              </span>
-              <span class="detail">
-                <i class="fas fa-clock"></i>
-                {{ event.start_time|time }} - {{ event.end_time|time }}
-              </span>
+        
+            <div class="event-details-grid">
+              <div class="detail-card">
+                <div class="detail-icon">
+                  <i class="fas fa-map-marker-alt"></i>
+                </div>
+                <div class="detail-content">
+                  <h5>Location</h5>
+                  <p>{{ event.location.name }}</p>
+                </div>
+              </div>
+        
+              {% if event.location.faculty %}
+              <div class="detail-card">
+                <div class="detail-icon">
+                  <i class="fas fa-university"></i>
+                </div>
+                <div class="detail-content">
+                  <h5>Faculty</h5>
+                  <p>{{ event.location.faculty.name }}</p>
+                </div>
+              </div>
+              {% endif %}
+        
+              {% if event.location.department %}
+              <div class="detail-card">
+                <div class="detail-icon">
+                  <i class="fas fa-building"></i>
+                </div>
+                <div class="detail-content">
+                  <h5>Department</h5>
+                  <p>{{ event.location.department.name }}</p>
+                </div>
+              </div>
+              {% endif %}
+        
+              {% if event.course %}
+              <div class="detail-card">
+                <div class="detail-icon">
+                  <i class="fas fa-book"></i>
+                </div>
+                <div class="detail-content">
+                  <h5>Course</h5>
+                  <p>{{ event.course.name }}</p>
+                  <small class="text-muted">{{ event.course.code }}</small>
+                </div>
+              </div>
+              {% endif %}
             </div>
           </div>
-
+          {% else %}
+          <div class="no-events alert alert-info">
+            <i class="fas fa-info-circle"></i> No active events scheduled for this session
+          </div>
+          {% endif %}
+        </div>
+        {% else %}
+        <div class="no-session alert alert-warning">
+          <i class="fas fa-exclamation-triangle"></i> No academic session is currently active
+        </div>
+        {% endif %}
           <!-- Barcode Scanner Section -->
           <div class="scanner-container">
             <h4><i class="fas fa-barcode"></i> Attendance Scanner</h4>
@@ -109,18 +163,14 @@
               <i class="fas fa-user-plus"></i> Next Student
             </button>
           </div>
-          {% else %}
           <div class="no-events">
             <p>No upcoming events scheduled for this session</p>
           </div>
-          {% endif %}
         </div>
-        {% else %}
         <div class="no-session">
           <p>No academic session is currently active</p>
           <p>Please contact administration to activate a session</p>
         </div>
-        {% endif %}
       </section>
 
       <section class="calendar-card">

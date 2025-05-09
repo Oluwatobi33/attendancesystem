@@ -47,6 +47,9 @@ class People(models.Model):
         User, on_delete=models.CASCADE, related_name="people_profile"
     )
     barcode_id = models.CharField(max_length=100, unique=True, blank=True, null=True)
+    id_no = models.CharField(max_length=100, unique=True, blank=True, null=True)
+    
+    
     # Enhanced email validation
     email = models.EmailField(
         unique=True,

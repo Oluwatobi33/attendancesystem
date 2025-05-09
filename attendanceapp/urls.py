@@ -20,8 +20,8 @@ urlpatterns = [
     path("ict-dashboard/", views.login_request, name="login_request"),
     path("logout/", views.custom_logout, name="logout"),
     path("location/", views.location, name="location"),
-    path("scan/<int:event_id>/", views.scan_attendance, name="scan_attendance"),
-    # path("login/", views.LoginUser, name="login"),
+    path("scan-barcode/", views.scan_barcode, name="scan_barcode"),
+    path("record-attendance/", views.record_attendance, name="record_attendance"),
     path(
         "password_reset/",
         CustomPasswordResetView.as_view(),  # Using your custom view

@@ -68,30 +68,27 @@ def index(request):
     # Get active session
     active_session = Session.objects.filter(status="active").first()
 
-    # Get recently created event if exists
+    # Get active event (either from session or query)
     event = None
     if "recently_created_event" in request.session:
-        try:
-            event = AttendanceEvent.objects.get(
-                id=request.session["recently_created_event"]
-            )
-            del request.session["recently_created_event"]  # Clear after use
-        except AttendanceEvent.DoesNotExist:
-            pass
-
-    # If no recently created event, get the most recent active event
-    if not event and active_session:
         event = (
-            AttendanceEvent.objects.filter(
-                session=active_session, is_active=True, end_time__gte=timezone.now()
-            )
-            .order_by("-start_time")
+            AttendanceEvent.objects.filter(id=request.session["recently_created_event"])
+            .select_related("session", "location")
+            .first()
+        )
+        del request.session["recently_created_event"]
+    elif active_session:
+        event = (
+            AttendanceEvent.objects.filter(session=active_session, is_active=True)
+            .select_related("session", "location")
             .first()
         )
 
-    return render(
-        request, "index.html", {"current_session": active_session, "event": event}
-    )
+    context = {
+        "session": active_session,
+        "event": event,
+    }
+    return render(request, "index.html", context)
 
 
 def signup(request):
@@ -158,42 +155,6 @@ def login_request(request):
     return render(request, "registration/otp_page.html")
 
 
-# def verify_otp(request):
-#     """Handle OTP verification"""
-#     # Get session data
-#     session_data = {
-#         "user_id": request.session.get("otp_user_id"),
-#         "role": request.session.get("otp_role"),
-#     }
-
-#     if not all(session_data.values()):
-#         messages.error(request, "Session expired. Please login again.")
-#         return redirect("login_request")
-
-#     try:
-#         user = User.objects.get(id=session_data["user_id"])
-#         profile = user.ict if session_data["role"] == "ICT" else user.staff_profile
-
-#         if request.method == "POST":
-#             otp_entered = request.POST.get("otp", "").strip()
-
-#             if profile.verify_otp(otp_entered):
-#                 login(request, user)
-#                 # Clear OTP session data
-#                 for key in ["otp_user_id", "otp_role", "otp_email", "otp_created"]:
-#                     request.session.pop(key, None)
-#                 return redirect("dashboard")
-#             else:
-#                 messages.error(request, "Invalid or expired OTP.")
-
-#     except Exception as e:
-#         messages.error(request, "An error occurred. Please try again.")
-
-#     return render(request, "registration/verify_otp.html")
-
-from django.http import JsonResponse
-
-
 @login_required
 def dashboard(request):
     """Dashboard view for both Staff and ICT"""
@@ -249,7 +210,7 @@ def RegisterUser(request):
 
     if request.method == "POST":
         try:
-            # ========== COLLECT AND VALIDATE COMMON FIELDS ==========
+            # ===== COMMON VALIDATION =====
             role = request.POST.get("role")
             username = request.POST.get("username", "").strip()
             fname = request.POST.get("fname", "").strip()
@@ -262,41 +223,24 @@ def RegisterUser(request):
             if not all([role, username, fname, lname, email, pass1, pass2]):
                 raise ValidationError("All required fields must be filled!")
 
-            # Validate username
-            if len(username) > 20:
-                raise ValidationError("Username must be under 20 characters")
-            if not re.match(r"^[a-zA-Z0-9_]+$", username):
-                raise ValidationError(
-                    "Username must be alphanumeric (letters, numbers, underscores)"
-                )
+            # Validate username and email
             if User.objects.filter(username=username).exists():
                 raise ValidationError("Username already exists!")
-
-            # Validate email
-            try:
-                validate_email(email)
-            except ValidationError:
-                raise ValidationError("Invalid email format")
             if User.objects.filter(email=email).exists():
                 raise ValidationError("Email is already registered!")
 
             # Validate password
             if pass1 != pass2:
                 raise ValidationError("Passwords don't match!")
-            if len(pass1) < 8:
-                raise ValidationError("Password must be at least 8 characters")
 
-            # ========== ROLE-SPECIFIC VALIDATION ==========
+            # ===== ROLE-SPECIFIC VALIDATION =====
             department = faculty = None
-
-            if role == "Staff":
+            if role in ["Staff", "People"]:
                 department_id = request.POST.get("department", "").strip()
                 faculty_id = request.POST.get("faculty", "").strip()
 
                 if not department_id or not faculty_id:
-                    raise ValidationError(
-                        "Department and Faculty are required for Staff"
-                    )
+                    raise ValidationError("Department and Faculty are required")
 
                 try:
                     department = Department.objects.get(id=department_id)
@@ -304,41 +248,13 @@ def RegisterUser(request):
                 except (Department.DoesNotExist, Faculty.DoesNotExist, ValueError):
                     raise ValidationError("Invalid Department or Faculty selected")
 
-            elif role == "People":
-                # Validate required fields
-                required_fields = {
-                    "department": "Department is required",
-                    "faculty": "Faculty is required",
-                    "phone": "Phone is required",
-                    "gender": "gender is required",
-                    
-                }
+            if role == "People":
+                if not request.POST.get("phone"):
+                    raise ValidationError("Phone is required")
+                if not request.POST.get("gender"):
+                    raise ValidationError("Gender is required")
 
-                for field, error_msg in required_fields.items():
-                    if not request.POST.get(field):
-                        raise ValidationError(error_msg)
-
-                # Validate phone format
-                phone = request.POST.get("phone")
-                phone_regex = r"^\+?[0-9]{9,15}$"
-                if not re.match(phone_regex, phone):
-                    raise ValidationError(
-                        "Phone must be in international format (e.g., +234123456789)"
-                    )
-
-                # Get department and faculty
-                try:
-                    department = Department.objects.get(
-                        id=request.POST.get("department")
-                    )
-                    faculty = Faculty.objects.get(id=request.POST.get("faculty"))
-                except (Department.DoesNotExist, Faculty.DoesNotExist, ValueError):
-                    raise ValidationError("Invalid Department or Faculty selected")
-
-            elif role not in ["ICT", "Staff", "People"]:
-                raise ValidationError("Invalid role selected")
-
-            # ========== CREATE USER ==========
+            # ===== CREATE USER =====
             myuser = User.objects.create_user(
                 username=username,
                 email=email,
@@ -348,13 +264,11 @@ def RegisterUser(request):
                 is_active=False,
             )
 
-            # ========== ROLE-SPECIFIC PROCESSING ==========
+            # ===== ROLE PROCESSING =====
             if role == "People":
-                # Handle file upload
-                profile_pic = request.FILES.get("profile_pic")
-
+                # People registration (no OTP)
                 people = People.objects.create(
-                     user_id=myuser,
+                    user_id=myuser,
                     firstname=fname,
                     lastname=lname,
                     email=email,
@@ -362,67 +276,48 @@ def RegisterUser(request):
                     faculty=faculty,
                     phone=request.POST.get("phone"),
                     gender=request.POST.get("gender"),
-                    city=request.POST.get("city"),
-                    state=request.POST.get("state"),
-                    country=request.POST.get("country"),
                     session=active_session,
                 )
 
-                if profile_pic:
+                if profile_pic := request.FILES.get("profile_pic"):
                     people.profile_pic = profile_pic
                     people.save()
 
-                if not verify_email(request, myuser):
-                    raise ValidationError("Failed to send verification email")
+                # Send verification email
+                try:
+                    # Implement your email verification logic
+                    send_mail(...)
+                    messages.success(
+                        request, "Account created! Please check your email."
+                    )
+                except Exception as e:
+                    messages.error(
+                        request, "Account created but email verification failed."
+                    )
 
-                messages.success(
-                    request, "Account created! Please check your email to verify."
-                )
                 return redirect("signin")
 
-            elif role == "ICT":
-                ict_instance = ICT.objects.create(
-                    user=myuser,
-                    firstname=fname,
-                    lastname=lname,
-                    email=email,
-                    session=active_session,
-                    position=request.POST.get("position", "ICT Staff"),
-                )
-
-                otp = ict_instance.generate_otp()
-                request.session["otp_data"] = {
-                    "user_id": myuser.id,
-                    "otp": otp,
-                    "role": role,
-                    "attempts": 0,
-                    "created_at": str(timezone.now()),
-                }
-
-                if not send_otp_email(email, otp):
-                    raise ValidationError("Failed to send OTP email")
-
-                messages.info(request, f"OTP sent to {email}")
-                return redirect("verify-otp")
-
-            elif role == "Staff":
-                staff = Staff.objects.create(
+            elif role in ["ICT", "Staff"]:
+                # Staff/ICT registration with OTP
+                model_class = ICT if role == "ICT" else Staff
+                instance = model_class.objects.create(
                     user=myuser,
                     firstname=fname,
                     lastname=lname,
                     email=email,
                     department=department,
                     faculty=faculty,
-                    position=request.POST.get("position", "Staff Member"),
+                    session=active_session,
+                    position=request.POST.get("position", f"{role} Member"),
                 )
 
-                otp = staff.generate_otp()
+                otp = instance.generate_otp()
                 request.session["otp_data"] = {
                     "user_id": myuser.id,
                     "otp": otp,
                     "role": role,
                     "attempts": 0,
-                    "created_at": str(timezone.now()),
+                    "created_at": timezone.now().isoformat(),  # ISO format string
                 }
 
                 if not send_otp_email(email, otp):
@@ -435,20 +330,14 @@ def RegisterUser(request):
             messages.error(request, str(e))
             return redirect("signup")
         except Exception as e:
-            messages.error(request, f"An unexpected error occurred. Please try again.")
-            # Log the error for debugging
-            import logging
-
+            messages.error(request, "An unexpected error occurred.")
             logging.error(f"Registration error: {str(e)}")
             return redirect("signup")
 
-    # GET request - show form
-    departments = Department.objects.all()
-    faculties = Faculty.objects.all()
-
+    # GET request
     context = {
-        "departments": departments,
-        "faculties": faculties,
+        "departments": Department.objects.all(),
+        "faculties": Faculty.objects.all(),
         "active_session": active_session,
     }
     return render(request, "registration/signup.html", context)
@@ -545,6 +434,11 @@ def custom_logout(request):
     return redirect(reverse("login"))  # Redirect to login page after logout
 
 
+from django.utils import timezone
+from datetime import timedelta
+import logging
+
+
 def verify_otp(request):
     print("\n=== OTP VERIFICATION DEBUG START ===")
 
@@ -556,15 +450,18 @@ def verify_otp(request):
         )
         return redirect("login_request")
 
-    # Get OTP verification session data
+    # Get OTP verification session data - convert datetime to string
     session_data = {
         "user_id": request.session.get("otp_user_id"),
         "role": request.session.get("otp_role"),
         "email": request.session.get("otp_email"),
+        "otp_created": request.session.get(
+            "otp_created"
+        ),  # This should already be stored as string
     }
 
     # Validate session data exists
-    if not all(session_data.values()):
+    if not all([session_data["user_id"], session_data["role"], session_data["email"]]):
         messages.error(request, "OTP session expired. Please request a new OTP.")
         return redirect("login_request")
 
@@ -572,10 +469,10 @@ def verify_otp(request):
         # Get the user attempting to verify
         user = User.objects.get(id=session_data["user_id"], email=session_data["email"])
 
-        # Determine user type and set appropriate profile and redirect
+        # Determine user type
         if session_data["role"] == "ICT":
             profile = user.ict_profile
-            redirect_path = "ict_dashboard"
+            redirect_path = "dashboard"
             backend = "attendanceapp.backends.ICTBackend"
         else:  # Staff
             profile = user.staff_profile
@@ -589,24 +486,23 @@ def verify_otp(request):
                 messages.error(request, "Please enter the OTP code.")
                 return render(request, "registration/verify_otp.html")
 
-            # Verify OTP first
+            # Verify OTP
             if not profile.verify_otp(otp_entered):
                 messages.error(request, "Invalid or expired OTP.")
                 return render(request, "registration/verify_otp.html")
 
-            # Then verify session
+            # Verify session
             if profile.session != active_session:
                 messages.error(
                     request,
-                    "Your account is not associated with the current active session. "
-                    "Please contact administrator.",
+                    "Your account is not associated with the current active session.",
                 )
                 return redirect("login_request")
 
-            # If all checks pass, log the user in
+            # Log the user in
             login(request, user, backend=backend)
 
-            # Set user session data
+            # Set user session data - ensure all datetimes are strings
             request.session.update(
                 {
                     "user_id": user.id,
@@ -615,13 +511,16 @@ def verify_otp(request):
                         "id": active_session.id,
                         "name": active_session.session,
                     },
-                    "session_expiry": timezone.now() + timedelta(days=1),
+                    "session_expiry": (
+                        timezone.now() + timedelta(days=1)
+                    ).isoformat(),  # Convert to string
                 }
             )
 
             # Clear OTP session data
             for key in ["otp_user_id", "otp_role", "otp_email", "otp_created"]:
-                request.session.pop(key, None)
+                if key in request.session:
+                    del request.session[key]
 
             print(f"OTP VERIFICATION SUCCESS - REDIRECTING TO {redirect_path.upper()}")
             return redirect(redirect_path)
@@ -630,8 +529,8 @@ def verify_otp(request):
         messages.error(request, "User account not found. Please register first.")
         return redirect("signup")
     except Exception as e:
-        messages.error(request, f"An error occurred during verification: {str(e)}")
-        print(f"OTP VERIFICATION ERROR: {str(e)}")
+        messages.error(request, "An error occurred during verification.")
+        logging.error(f"OTP VERIFICATION ERROR: {str(e)}")
         return redirect("login_request")
 
     # GET request - show OTP verification form
@@ -725,88 +624,57 @@ def create_event(request):
     return render(request, "attendance/create.html", {"locations": locations})
 
 
-@login_required
-def scan_attendance(request, event_id):
-    event = get_object_or_404(AttendanceEvent, pk=event_id)
-
+def scan_barcode(request):
     if request.method == "POST":
+        barcode_id = request.POST.get("barcode_id")
+
         try:
-            barcode = request.POST.get("barcode", "").strip()
-            if not barcode:
-                return JsonResponse(
-                    {"success": False, "error": "No barcode provided"}, status=400
-                )
+            person = People.objects.get(barcode_id=barcode_id)
+            data = {
+                "success": True,
+                "user_id": person.user_id.id,  # Include user ID for attendance recording
+                "firstname": person.firstname,
+                "lastname": person.lastname,
+                "department": person.department.name,
+                "faculty": person.faculty.name,
+                "id_no": person.id_no,
+                "profile_pic": person.profile_pic.url if person.profile_pic else None,
+            }
+            return JsonResponse(data)
+        except People.DoesNotExist:
+            return JsonResponse(
+                {"success": False, "message": "No record matches this ID number"}
+            )
 
-            # Find person by barcode
-            person = People.objects.get(barcode_id=barcode)
+    return JsonResponse({"success": False, "message": "Invalid request method"})
 
-            # Create attendance record
+
+@login_required
+def record_attendance(request):
+    if request.method == "POST":
+        event_id = request.POST.get("event_id")
+        user_id = request.POST.get("user_id")
+
+        try:
+            event = AttendanceEvent.objects.get(id=event_id)
+            user = User.objects.get(id=user_id)
+
+            # Create or update attendance record
             record, created = AttendanceRecord.objects.get_or_create(
-                event=event, person=person, defaults={"barcode_id": barcode}
+                event=event,
+                user=user,
+                defaults={
+                    "time_in": timezone.now(),
+                    "barcode_id": People.objects.get(user_id=user).barcode_id,
+                },
             )
 
             if not created:
-                return JsonResponse(
-                    {
-                        "success": False,
-                        "error": f"{person.get_full_name()} already checked in at {record.time_in}",
-                    }
-                )
+                record.time_out = timezone.now()
+                record.save()
 
-            return JsonResponse(
-                {
-                    "success": True,
-                    "person": {
-                        "name": person.get_full_name(),
-                        "department": person.department.name,
-                        "faculty": person.faculty.name,
-                        "photo_url": person.profile_pic.url
-                        if person.profile_pic
-                        else "",
-                        "email": person.email,
-                        "phone": person.phone,
-                        "matric_number": person.user_id.username,  # Assuming username is matric number
-                    },
-                }
-            )
+            return JsonResponse({"success": True})
+        except (AttendanceEvent.DoesNotExist, User.DoesNotExist, People.DoesNotExist):
+            return JsonResponse({"success": False, "message": "Invalid event or user"})
 
-        except People.DoesNotExist:
-            return JsonResponse(
-                {"success": False, "error": "No student found with this barcode"},
-                status=404,
-            )
-        except Exception as e:
-            return JsonResponse({"success": False, "error": str(e)}, status=500)
-
-    return JsonResponse(
-        {"success": False, "error": "Invalid request method"}, status=400
-    )
-
-
-# @login_required
-# def ict_dashboard(request):
-#     """ICT dashboard view"""
-#     # Check if user has ICT profile
-#     if not hasattr(request.user, "ict_profile"):
-#         messages.error(request, "Access restricted to ICT members")
-#         return redirect("login_request")
-
-#     # Get ICT profile
-#     ict = request.user.ict_profile
-
-#     # Get counts for dashboard stats
-#     total_staff = Staff.objects.count()
-#     total_ict = ICT.objects.count()
-
-#     context = {
-#         "profile": ict,
-#         "role": "ICT",
-#         "full_name": f"{ict.firstname} {ict.lastname}",
-#         "position": ict.position,
-#         "gender": ict.get_gender_display(),
-#         "stats": {
-#             "total_staff": total_staff,
-#             "total_ict": total_ict - 1,  # exclude current user
-#         },
-#     }
-#     return render(request, "dashboard/ict_dashboard.html", context)
+    return JsonResponse({"success": False, "message": "Invalid request method"})

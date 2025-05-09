@@ -1,6 +1,7 @@
 from django.contrib import admin
 from .models import *
 
+
 # Register your models here.
 @admin.register(People)
 @admin.register(Location)
@@ -11,6 +12,6 @@ from .models import *
 @admin.register(Session)
 @admin.register(Department)
 @admin.register(Faculty)
-
+@admin.register(AttendanceRecord)
 class PeopleAdmin(admin.ModelAdmin):
     pass
