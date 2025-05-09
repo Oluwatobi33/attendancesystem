@@ -543,6 +543,9 @@ from django.contrib.auth.decorators import login_required
 from django.utils.timezone import make_aware
 from datetime import datetime
 from .models import AttendanceEvent, Session, Location
+from django.views.decorators.http import require_POST
+from django.http import JsonResponse
+from django.utils import timezone
 
 
 @login_required
@@ -624,57 +627,78 @@ def create_event(request):
     return render(request, "attendance/create.html", {"locations": locations})
 
 
+@require_POST
 def scan_barcode(request):
-    if request.method == "POST":
-        barcode_id = request.POST.get("barcode_id")
+    id_number = request.POST.get("id_no")
 
-        try:
-            person = People.objects.get(barcode_id=barcode_id)
-            data = {
+    if not id_number:
+        return JsonResponse({"success": False, "message": "ID number is required"})
+
+    try:
+        person = People.objects.get(id_no=id_number)
+        return JsonResponse(
+            {
                 "success": True,
-                "user_id": person.user_id.id,  # Include user ID for attendance recording
+                "user_id": person.user_id.id,
                 "firstname": person.firstname,
                 "lastname": person.lastname,
                 "department": person.department.name,
                 "faculty": person.faculty.name,
                 "id_no": person.id_no,
+                "barcode_id": person.barcode_id,
                 "profile_pic": person.profile_pic.url if person.profile_pic else None,
             }
-            return JsonResponse(data)
-        except People.DoesNotExist:
-            return JsonResponse(
-                {"success": False, "message": "No record matches this ID number"}
-            )
-
-    return JsonResponse({"success": False, "message": "Invalid request method"})
+        )
+    except People.DoesNotExist:
+        return JsonResponse(
+            {"success": False, "message": "No student found with this ID number"}
+        )
+    except Exception as e:
+        return JsonResponse({"success": False, "message": str(e)})
 
 
 @login_required
+@require_POST
 def record_attendance(request):
-    if request.method == "POST":
+    try:
         event_id = request.POST.get("event_id")
         user_id = request.POST.get("user_id")
+        id_no = request.POST.get("id_no")
+        barcode_id = request.POST.get("barcode_id", "")
 
-        try:
-            event = AttendanceEvent.objects.get(id=event_id)
-            user = User.objects.get(id=user_id)
-
-            # Create or update attendance record
-            record, created = AttendanceRecord.objects.get_or_create(
-                event=event,
-                user=user,
-                defaults={
-                    "time_in": timezone.now(),
-                    "barcode_id": People.objects.get(user_id=user).barcode_id,
-                },
+        # Validate required fields
+        if not all([event_id, user_id, id_no]):
+            return JsonResponse(
+                {"success": False, "message": "Missing required fields"}
             )
 
-            if not created:
-                record.time_out = timezone.now()
-                record.save()
+        # Get related objects
+        event = AttendanceEvent.objects.get(id=event_id)
+        user = User.objects.get(id=user_id)
+        person = People.objects.get(id_no=id_no)
 
-            return JsonResponse({"success": True})
-        except (AttendanceEvent.DoesNotExist, User.DoesNotExist, People.DoesNotExist):
-            return JsonResponse({"success": False, "message": "Invalid event or user"})
+        # Create or update attendance record
+        record, created = AttendanceRecord.objects.get_or_create(
+            event=event,
+            user=user,
+            defaults={
+                "time_in": timezone.now(),
+                "id_no": id_no,
+                "barcode_id": barcode_id,
+            },
+        )
 
-    return JsonResponse({"success": False, "message": "Invalid request method"})
+        if not created:
+            record.time_out = timezone.now()
+            record.save()
+
+        return JsonResponse({"success": True})
+
+    except AttendanceEvent.DoesNotExist:
+        return JsonResponse({"success": False, "message": "Event not found"})
+    except User.DoesNotExist:
+        return JsonResponse({"success": False, "message": "User not found"})
+    except People.DoesNotExist:
+        return JsonResponse({"success": False, "message": "Student record not found"})
+    except Exception as e:
+        return JsonResponse({"success": False, "message": str(e)})

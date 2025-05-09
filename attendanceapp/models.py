@@ -48,8 +48,7 @@ class People(models.Model):
     )
     barcode_id = models.CharField(max_length=100, unique=True, blank=True, null=True)
     id_no = models.CharField(max_length=100, unique=True, blank=True, null=True)
-    
-    
+
     # Enhanced email validation
     email = models.EmailField(
         unique=True,
@@ -432,16 +431,14 @@ class AttendanceRecord(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     time_in = models.DateTimeField(auto_now_add=True)
     time_out = models.DateTimeField(null=True, blank=True)
-    barcode_id = models.CharField(max_length=100, blank=True)  # For ID card scanning
+    id_no = models.CharField(max_length=100)  # Store the ID number
+    barcode_id = models.CharField(
+        max_length=100, blank=True
+    )  # Optional barcode reference
 
     class Meta:
-        unique_together = ("event", "user")  # Prevent duplicate check-ins
+        unique_together = ("event", "user")
         ordering = ["-time_in"]
 
     def __str__(self):
         return f"{self.user} at {self.event}"
-
-    def duration(self):
-        if self.time_out:
-            return self.time_out - self.time_in
-        return timezone.now() - self.time_in
