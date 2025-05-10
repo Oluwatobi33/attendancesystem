@@ -14,10 +14,8 @@ from django.db.models.signals import pre_save
 from django.dispatch import receiver
 from django.contrib.auth import get_user_model
 
+
 User = get_user_model()
-
-
-
 
 
 class Department(models.Model):
@@ -37,6 +35,7 @@ class Faculty(models.Model):
     def __str__(self):
         return self.name
 
+
 class People(models.Model):
     GENDER_CHOICES = [
         ("Male", "Male"),
@@ -44,7 +43,11 @@ class People(models.Model):
         ("Other", "Other"),
     ]
     department = models.ForeignKey(Department, on_delete=models.CASCADE)
-    user_id = models.OneToOneField(User, on_delete=models.CASCADE)
+    user_id = models.OneToOneField(
+        User, on_delete=models.CASCADE, related_name="people_profile"
+    )
+    barcode_id = models.CharField(max_length=100, unique=True, blank=True, null=True)
+    id_no = models.CharField(max_length=100, unique=True, blank=True, null=True)
 
     # Enhanced email validation
     email = models.EmailField(
@@ -56,7 +59,13 @@ class People(models.Model):
             )
         ],
     )
-
+    session = models.ForeignKey(
+        "Session",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="people_members",
+    )
     firstname = models.CharField(max_length=50)
     lastname = models.CharField(max_length=50)
     faculty = models.ForeignKey(Faculty, on_delete=models.CASCADE)
@@ -124,10 +133,6 @@ class People(models.Model):
         return f"{self.firstname} {self.lastname}"
 
 
-from django.db import models
-from django.db.models.signals import pre_save
-from django.dispatch import receiver
-
 class Session(models.Model):
     year = models.IntegerField()
     session = models.CharField(max_length=50, unique=True)
@@ -146,6 +151,7 @@ class Session(models.Model):
             Session.objects.exclude(pk=self.pk).update(status="inactive")
         super().save(*args, **kwargs)
 
+
 @receiver(pre_save, sender=Session)
 def enforce_one_active_session(sender, instance, **kwargs):
     if instance.status == "active":
@@ -153,6 +159,7 @@ def enforce_one_active_session(sender, instance, **kwargs):
         Session.objects.exclude(pk=instance.pk).filter(status="active").update(
             status="inactive"
         )
+
 
 class ICT(models.Model):
     GENDER_CHOICES = [
@@ -182,7 +189,7 @@ class ICT(models.Model):
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
-        related_name="ict_members"
+        related_name="ict_members",
     )
     # ..
     user = models.OneToOneField(
@@ -241,7 +248,7 @@ class Staff(models.Model):
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
-        related_name="staff_members"
+        related_name="staff_members",
     )
     gender = models.CharField(
         max_length=10, choices=GENDER_CHOICES, null=True, blank=True
@@ -321,15 +328,17 @@ class Staff(models.Model):
 
         return False
 
+
 class Location(models.Model):
     """Physical location where attendance is taken"""
+
     name = models.CharField(max_length=100, unique=True)
-        
+
     date_created = models.DateTimeField(auto_now_add=True)
     date_updated = models.DateTimeField(auto_now=True)
 
     class Meta:
-        ordering = ['-date_created']
+        ordering = ["name"]
 
     def __str__(self):
         return self.name
@@ -338,9 +347,9 @@ class Location(models.Model):
         """Automatically set creator based on user role"""
         if not self.pk:  # Only on creation
             user = self.date_created
-            if hasattr(user, 'ict_profile'):
+            if hasattr(user, "ict_profile"):
                 self.created_by_ict = user.ict_profile
-            elif hasattr(user, 'staff_profile'):
+            elif hasattr(user, "staff_profile"):
                 self.created_by_staff = user.staff_profile
         super().save(*args, **kwargs)
 
@@ -359,34 +368,35 @@ class Course(models.Model):
 
 class AttendanceEvent(models.Model):
     """An event where attendance will be taken"""
+
     name = models.CharField(max_length=200)
     description = models.TextField(blank=True)
     course = models.ForeignKey(Course, on_delete=models.CASCADE, null=True, blank=True)
     location = models.ForeignKey(Location, on_delete=models.CASCADE)
-    
-    # Track creator type and reference
-    creator_user = models.ForeignKey(
-        User, 
-        on_delete=models.CASCADE, 
-        related_name="created_events"
-    )
-    creator_staff = models.ForeignKey(
-        'Staff',
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name='created_events'
-    )
-    creator_ict = models.ForeignKey(
-        'ICT',
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name='created_events'
-    )
-    
+
+    # Time fields
     start_time = models.DateTimeField()
     end_time = models.DateTimeField()
+
+    # Track creator type and reference
+    creator_user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="created_events"
+    )
+    creator_staff = models.ForeignKey(
+        "Staff",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_events",
+    )
+    creator_ict = models.ForeignKey(
+        "ICT",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_events",
+    )
+
     session = models.ForeignKey(Session, on_delete=models.CASCADE)
     is_active = models.BooleanField(default=True)
     date_created = models.DateTimeField(auto_now_add=True)
@@ -395,7 +405,7 @@ class AttendanceEvent(models.Model):
         ordering = ["name"]
 
     def __str__(self):
-        return f"{self.name} at {self.location} ({self.start_time})"
+        return f"{self.name} at {self.location} ({self.start_time}) ({self.session.session} - {self.start_time.date()})"
 
     def clean(self):
         if self.end_time <= self.start_time:
@@ -405,11 +415,12 @@ class AttendanceEvent(models.Model):
         """Automatically set creator based on user role"""
         if not self.pk:  # Only on creation
             user = self.creator_user
-            if hasattr(user, 'ict_profile'):
+            if hasattr(user, "ict_profile"):
                 self.creator_ict = user.ict_profile
-            elif hasattr(user, 'staff_profile'):
+            elif hasattr(user, "staff_profile"):
                 self.creator_staff = user.staff_profile
         super().save(*args, **kwargs)
+
 
 class AttendanceRecord(models.Model):
     """Records of individuals attending events"""
@@ -420,16 +431,14 @@ class AttendanceRecord(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     time_in = models.DateTimeField(auto_now_add=True)
     time_out = models.DateTimeField(null=True, blank=True)
-    barcode_id = models.CharField(max_length=100, blank=True)  # For ID card scanning
+    id_no = models.CharField(max_length=100)  # Store the ID number
+    barcode_id = models.CharField(
+        max_length=100, blank=True
+    )  # Optional barcode reference
 
     class Meta:
-        unique_together = ("event", "user")  # Prevent duplicate check-ins
+        unique_together = ("event", "user")
         ordering = ["-time_in"]
 
     def __str__(self):
         return f"{self.user} at {self.event}"
-
-    def duration(self):
-        if self.time_out:
-            return self.time_out - self.time_in
-        return timezone.now() - self.time_in
