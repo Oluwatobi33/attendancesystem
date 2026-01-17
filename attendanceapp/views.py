@@ -31,11 +31,23 @@ from django.template.loader import render_to_string
 from django.core.mail import EmailMultiAlternatives
 import re  # Add this import at the top
 import logging
-
+from django.db import transaction
 logger = logging.getLogger(__name__)
 from django.utils import timezone
 from datetime import timedelta
 import logging
+
+from .models import People, AttendanceRecord, Session
+from django.utils import timezone
+from datetime import timedelta, datetime
+
+
+from django.utils.timezone import make_aware
+from datetime import datetime
+from .models import AttendanceEvent, Session, Location
+from django.views.decorators.http import require_POST
+from django.http import JsonResponse
+from django.utils import timezone
 
 
 from django.contrib.auth.views import (
@@ -207,145 +219,399 @@ def dashboard(request):
 
 def RegisterUser(request):
     active_session = Session.objects.filter(status="active").first()
-
+    
     if request.method == "POST":
-        try:
-            # ===== COMMON VALIDATION =====
-            role = request.POST.get("role")
-            username = request.POST.get("username", "").strip()
-            fname = request.POST.get("fname", "").strip()
-            lname = request.POST.get("lname", "").strip()
-            email = request.POST.get("email", "").strip().lower()
-            pass1 = request.POST.get("pass1")
-            pass2 = request.POST.get("pass2")
-
-            # Validate required fields
-            if not all([role, username, fname, lname, email, pass1, pass2]):
-                raise ValidationError("All required fields must be filled!")
-
-            # Validate username and email
-            if User.objects.filter(username=username).exists():
-                raise ValidationError("Username already exists!")
-            if User.objects.filter(email=email).exists():
-                raise ValidationError("Email is already registered!")
-
-            # Validate password
-            if pass1 != pass2:
-                raise ValidationError("Passwords don't match!")
-
-            # ===== ROLE-SPECIFIC VALIDATION =====
-            department = faculty = None
-            if role in ["Staff", "People"]:
-                department_id = request.POST.get("department", "").strip()
-                faculty_id = request.POST.get("faculty", "").strip()
-
-                if not department_id or not faculty_id:
-                    raise ValidationError("Department and Faculty are required")
-
+        print("\n=== REGISTRATION START ===")
+        
+        # ===== GET FORM DATA =====
+        role = request.POST.get("role", "").strip()
+        username = request.POST.get("username", "").strip()
+        fname = request.POST.get("fname", "").strip()
+        lname = request.POST.get("lname", "").strip()
+        email = request.POST.get("email", "").strip().lower()
+        pass1 = request.POST.get("pass1", "")
+        pass2 = request.POST.get("pass2", "")
+        profile_pic = request.FILES.get("profile_pic")
+        
+        # Role-specific fields
+        barcode_id = request.POST.get("barcode_id", "").strip()
+        phone = request.POST.get("phone", "").strip()
+        gender = request.POST.get("gender", "").strip()
+        faculty_id = request.POST.get("faculty", "").strip()
+        department_id = request.POST.get("department", "").strip()
+        position = request.POST.get("position", "").strip()
+        
+        print(f"Role: {role}, Barcode: {barcode_id}")
+        
+        errors = {}
+        
+        # ===== COMMON VALIDATION =====
+        if not all([role, username, fname, lname, email, pass1, pass2]):
+            errors["general"] = "All required fields must be filled!"
+        
+        if User.objects.filter(username=username).exists():
+            errors["username"] = "Username already exists!"
+        
+        if User.objects.filter(email=email).exists():
+            errors["email"] = "Email is already registered!"
+        
+        if pass1 != pass2:
+            errors["password"] = "Passwords don't match!"
+        elif len(pass1) < 8:
+            errors["password"] = "Password must be at least 8 characters!"
+        
+        # ===== ROLE-SPECIFIC VALIDATION =====
+        selected_faculty = None
+        selected_department = None
+        
+        if role == "People":
+            # Barcode validation for People
+            if not barcode_id:
+                errors["barcode_id"] = "Barcode ID is required for People!"
+            elif People.objects.filter(barcode_id=barcode_id).exists():
+                errors["barcode_id"] = "Barcode ID already in use!"
+            
+            if not phone:
+                errors["phone"] = "Phone number is required!"
+            
+            if not gender:
+                errors["gender"] = "Gender is required!"
+            
+            if not faculty_id:
+                errors["faculty"] = "Faculty is required!"
+            else:
                 try:
-                    department = Department.objects.get(id=department_id)
-                    faculty = Faculty.objects.get(id=faculty_id)
-                except (Department.DoesNotExist, Faculty.DoesNotExist, ValueError):
-                    raise ValidationError("Invalid Department or Faculty selected")
-
-            if role == "People":
-                if not request.POST.get("phone"):
-                    raise ValidationError("Phone is required")
-                if not request.POST.get("gender"):
-                    raise ValidationError("Gender is required")
-
-            # ===== CREATE USER =====
-            myuser = User.objects.create_user(
-                username=username,
-                email=email,
-                password=pass1,
-                first_name=fname,
-                last_name=lname,
-                is_active=False,
-            )
-
-            # ===== ROLE PROCESSING =====
-            if role == "People":
-                # People registration (no OTP)
-                people = People.objects.create(
-                    user_id=myuser,
-                    firstname=fname,
-                    lastname=lname,
-                    email=email,
-                    department=department,
-                    faculty=faculty,
-                    phone=request.POST.get("phone"),
-                    gender=request.POST.get("gender"),
-                    session=active_session,
-                )
-
-                if profile_pic := request.FILES.get("profile_pic"):
-                    people.profile_pic = profile_pic
-                    people.save()
-
-                # Send verification email
+                    selected_faculty = Faculty.objects.get(id=faculty_id)
+                except (Faculty.DoesNotExist, ValueError):
+                    errors["faculty"] = "Invalid faculty selected!"
+            
+            if not department_id:
+                errors["department"] = "Department is required!"
+            else:
                 try:
-                    # Implement your email verification logic
-                    send_mail(...)
-                    messages.success(
-                        request, "Account created! Please check your email."
+                    selected_department = Department.objects.get(id=department_id)
+                except (Department.DoesNotExist, ValueError):
+                    errors["department"] = "Invalid department selected!"
+        
+        elif role in ["Staff", "ICT"]:
+            if not faculty_id:
+                errors["faculty"] = "Faculty is required!"
+            else:
+                try:
+                    selected_faculty = Faculty.objects.get(id=faculty_id)
+                except (Faculty.DoesNotExist, ValueError):
+                    errors["faculty"] = "Invalid faculty selected!"
+            
+            if not department_id:
+                errors["department"] = "Department is required!"
+            else:
+                try:
+                    selected_department = Department.objects.get(id=department_id)
+                except (Department.DoesNotExist, ValueError):
+                    errors["department"] = "Invalid department selected!"
+            
+            if not position:
+                errors["position"] = "Position is required!"
+        
+        # ===== PROCESS REGISTRATION IF NO ERRORS =====
+        if not errors:
+            try:
+                with transaction.atomic():
+                    # Create User
+                    print("Creating user...")
+                    user = User.objects.create_user(
+                        username=username,
+                        email=email,
+                        password=pass1,
+                        first_name=fname,
+                        last_name=lname,
+                        is_active=True  # Set to True for immediate login
                     )
-                except Exception as e:
-                    messages.error(
-                        request, "Account created but email verification failed."
-                    )
-
-                return redirect("signin")
-
-            elif role in ["ICT", "Staff"]:
-                # Staff/ICT registration with OTP
-                model_class = ICT if role == "ICT" else Staff
-                instance = model_class.objects.create(
-                    user=myuser,
-                    firstname=fname,
-                    lastname=lname,
-                    email=email,
-                    department=department,
-                    faculty=faculty,
-                    session=active_session,
-                    position=request.POST.get("position", f"{role} Member"),
-                )
-
-                otp = instance.generate_otp()
-                request.session["otp_data"] = {
-                    "user_id": myuser.id,
-                    "otp": otp,
-                    "role": role,
-                    "attempts": 0,
-                    "created_at": timezone.now().isoformat(),  # ISO format string
-                }
-
-                if not send_otp_email(email, otp):
-                    raise ValidationError("Failed to send OTP email")
-
-                messages.info(request, f"OTP sent to {email}")
-                return redirect("verify-otp")
-
-        except ValidationError as e:
-            messages.error(request, str(e))
-            return redirect("signup")
-        except Exception as e:
-            messages.error(request, "An unexpected error occurred.")
-            logging.error(f"Registration error: {str(e)}")
-            return redirect("signup")
-
-    # GET request
+                    print(f"User created: {user.id} - {user.username}")
+                    
+                    # ===== CREATE ROLE PROFILE =====
+                    if role == "People":
+                        print("Creating People profile with barcode...")
+                        
+                        # Generate barcode if not provided (optional)
+                        if not barcode_id:
+                            # Auto-generate barcode: PPL-{random_number}
+                            barcode_id = f"PPL-{random.randint(10000, 99999)}"
+                            while People.objects.filter(barcode_id=barcode_id).exists():
+                                barcode_id = f"PPL-{random.randint(10000, 99999)}"
+                        
+                        # Create People object
+                        people = People.objects.create(
+                            user=user,
+                            barcode_id=barcode_id,
+                            firstname=fname,
+                            lastname=lname,
+                            email=email,
+                            phone=phone,
+                            gender=gender,
+                            faculty=selected_faculty,
+                            department=selected_department,
+                            session=active_session,
+                            profile_pic=profile_pic,
+                            address=request.POST.get("address", "Not provided"),
+                            country=request.POST.get("country", "Nigeria"),
+                            city=request.POST.get("city", "Lagos"),
+                            state=request.POST.get("state", "Lagos"),
+                            dob=request.POST.get("dob") or None,
+                            sponsor_name=request.POST.get("sponsor_name", ""),
+                            sponsor_phone1=request.POST.get("sponsor_phone1", ""),
+                            sponsor_phone2=request.POST.get("sponsor_phone2", ""),
+                            sponsor_address=request.POST.get("sponsor_address", ""),
+                            is_active=True
+                        )
+                        
+                        print(f"People profile created: ID={people.id}, Barcode={people.barcode_id}")
+                        
+                        # Auto-login
+                        from django.contrib.auth import login, authenticate
+                        auth_user = authenticate(username=username, password=pass1)
+                        if auth_user:
+                            login(request, auth_user)
+                            messages.success(request, f"Welcome {fname}! Registration successful.")
+                            messages.info(request, f"Your Barcode ID: <strong>{barcode_id}</strong> - Save this for attendance.")
+                            return redirect("attendance_checker")
+                    
+                    elif role == "Staff":
+                        print("Creating Staff profile...")
+                        staff = Staff.objects.create(
+                            user=user,
+                            firstname=fname,
+                            lastname=lname,
+                            email=email,
+                            faculty=selected_faculty,
+                            department=selected_department,
+                            position=position,
+                            gender=gender or "Not specified",
+                            phone=phone or "",
+                            session=active_session,
+                            is_teaching=request.POST.get("is_teaching", "off") == "on"
+                        )
+                        
+                        # Generate OTP for staff
+                        otp = staff.generate_otp_code()
+                        print(f"Staff OTP: {otp}")
+                        
+                        # Store OTP data in session
+                        request.session['otp_email'] = email
+                        request.session['otp_user_id'] = user.id
+                        request.session['otp_role'] = 'staff'
+                        
+                        messages.success(request, "Staff account created! OTP sent to your email.")
+                        return redirect("verify_otp")
+                    
+                    elif role == "ICT":
+                        print("Creating ICT profile...")
+                        ict = ICT.objects.create(
+                            user=user,
+                            firstname=fname,
+                            lastname=lname,
+                            email=email,
+                            position=position,
+                            gender=gender,
+                            phone=phone or "",
+                            session=active_session
+                        )
+                        
+                        # Generate OTP for ICT
+                        otp = ict.generate_otp_code()
+                        print(f"ICT OTP: {otp}")
+                        
+                        # Store OTP data in session
+                        request.session['otp_email'] = email
+                        request.session['otp_user_id'] = user.id
+                        request.session['otp_role'] = 'ict'
+                        
+                        messages.success(request, "ICT account created! OTP sent to your email.")
+                        return redirect("verify_otp")
+                    
+            except Exception as e:
+                print(f"Registration error: {str(e)}")
+                errors["general"] = f"Registration failed: {str(e)}"
+                messages.error(request, f"Registration failed: {str(e)}")
+        
+        else:
+            # Display errors
+            for field, error in errors.items():
+                messages.error(request, f"{error}")
+    
+    # GET request - prepare context
     context = {
         "departments": Department.objects.all(),
         "faculties": Faculty.objects.all(),
         "active_session": active_session,
+        "sessions": Session.objects.all(),
     }
+    
     return render(request, "registration/signup.html", context)
 
+
+@login_required
+def attendance_checker(request):
+    """Display attendance records for logged in student"""
+    print(f"\n=== ATTENDANCE CHECKER ACCESSED ===")
+    print(f"User: {request.user.username}")
+    
+    # Check if user has People profile
+    try:
+        person = People.objects.select_related('faculty', 'department', 'session').get(user=request.user)
+        print(f"Student found: {person.get_full_name()}")
+    except People.DoesNotExist:
+        messages.error(request, "Access denied. Student accounts only.")
+        return redirect('people_logout')
+    
+    # Get filter parameters
+    filter_type = request.GET.get('filter', 'all')  # all, today, week, month, session
+    session_id = request.GET.get('session', '')
+    date_from = request.GET.get('date_from', '')
+    date_to = request.GET.get('date_to', '')
+    
+    # Base queryset
+    attendance_records = AttendanceRecord.objects.filter(
+        user=request.user
+    ).select_related('event', 'event__location').order_by('-time_in')
+    
+    # Apply filters
+    if filter_type == 'today':
+        today = timezone.now().date()
+        attendance_records = attendance_records.filter(time_in__date=today)
+    elif filter_type == 'week':
+        week_ago = timezone.now() - timedelta(days=7)
+        attendance_records = attendance_records.filter(time_in__gte=week_ago)
+    elif filter_type == 'month':
+        month_ago = timezone.now() - timedelta(days=30)
+        attendance_records = attendance_records.filter(time_in__gte=month_ago)
+    elif filter_type == 'session' and session_id:
+        try:
+            session = Session.objects.get(id=session_id)
+            attendance_records = attendance_records.filter(time_in__date__range=[session.start_date, session.end_date])
+        except Session.DoesNotExist:
+            pass
+    
+    # Date range filter
+    if date_from and date_to:
+        try:
+            from_date = datetime.strptime(date_from, '%Y-%m-%d').date()
+            to_date = datetime.strptime(date_to, '%Y-%m-%d').date()
+            attendance_records = attendance_records.filter(
+                time_in__date__range=[from_date, to_date]
+            )
+        except ValueError:
+            pass
+    
+    # Calculate statistics
+    total_records = attendance_records.count()
+    completed_sessions = attendance_records.filter(time_out__isnull=False).count()
+    pending_sessions = attendance_records.filter(time_out__isnull=True).count()
+    
+    # Calculate attendance rate
+    attendance_rate = 0
+    if total_records > 0:
+        attendance_rate = (completed_sessions / total_records) * 100
+    
+    # Get recent attendance (last 10)
+    recent_attendance = attendance_records[:10]
+    
+    # Get all sessions for filter dropdown
+    all_sessions = Session.objects.all().order_by('-session')
+    
+    # Get current session attendance
+    current_session = person.session
+    session_attendance = None
+    if current_session:
+        session_attendance = attendance_records.filter(
+            time_in__date__range=[current_session.start_date, current_session.end_date]
+        ) if hasattr(current_session, 'start_date') else attendance_records
+    
+    context = {
+        'person': person,
+        'attendance_records': attendance_records,
+        'recent_attendance': recent_attendance,
+        'session_attendance': session_attendance,
+        'current_session': current_session,
+        'all_sessions': all_sessions,
+        'stats': {
+            'total': total_records,
+            'completed': completed_sessions,
+            'pending': pending_sessions,
+            'attendance_rate': round(attendance_rate, 1),
+        },
+        'filters': {
+            'type': filter_type,
+            'session_id': session_id,
+            'date_from': date_from,
+            'date_to': date_to,
+        },
+        'now': timezone.now(),
+    }
+    
+    return render(request, 'attendance/attendance_checker.html', context)
+
+def people_login(request):
+    """Login view specifically for Students (People)"""
+    if request.user.is_authenticated:
+        # Check if user is a student
+        if hasattr(request.user, 'people_profile'):
+            return redirect('attendance_checker')
+        else:
+            messages.warning(request, "This login is for students only.")
+            return redirect('logout')
+    
+    if request.method == 'POST':
+        email = request.POST.get('email', '').lower().strip()
+        password = request.POST.get('password', '')
+        
+        print(f"\n=== STUDENT LOGIN ATTEMPT ===")
+        print(f"Email: {email}")
+        
+        if not email or not password:
+            messages.error(request, "Email and password are required.")
+            return render(request, 'attendance/people_login.html')
+        
+        # Authenticate user
+        user = authenticate(request, username=email, password=password)
+        
+        if user is not None:
+            # Check if user has a People profile
+            try:
+                person = People.objects.get(user=user)
+                if not person.is_active:
+                    messages.error(request, "Your account is not active. Please contact administrator.")
+                    return render(request, 'attendance/people_login.html')
+                
+                # Login successful
+                login(request, user)
+                messages.success(request, f"Welcome back, {person.firstname}!")
+                
+                # Log the login
+                print(f"Student login successful: {person.get_full_name()}")
+                
+                return redirect('attendance_checker')
+                
+            except People.DoesNotExist:
+                messages.error(request, "This account is not registered as a student.")
+                
+        else:
+            messages.error(request, "Invalid email or password.")
+    
+    return render(request, 'attendance/people_login.html')
 
 def get_departments(request):
     departments = Department.objects.all().values("id", "name")
     return JsonResponse({"departments": list(departments)})
+
+
+from django.contrib.auth import logout as auth_logout
+
+def people_logout(request):
+    """Logout view for students"""
+    auth_logout(request)
+    messages.success(request, "You have been logged out successfully.")
+    return redirect('people_login')
 
 
 def get_faculties(request):
@@ -434,9 +700,6 @@ def custom_logout(request):
     return redirect(reverse("login"))  # Redirect to login page after logout
 
 
-from django.utils import timezone
-from datetime import timedelta
-import logging
 
 
 def verify_otp(request):
@@ -537,15 +800,6 @@ def verify_otp(request):
     return render(request, "registration/verify_otp.html")
 
 
-from django.shortcuts import render, redirect
-from django.contrib import messages
-from django.contrib.auth.decorators import login_required
-from django.utils.timezone import make_aware
-from datetime import datetime
-from .models import AttendanceEvent, Session, Location
-from django.views.decorators.http import require_POST
-from django.http import JsonResponse
-from django.utils import timezone
 
 
 @login_required
@@ -627,35 +881,123 @@ def create_event(request):
     return render(request, "attendance/create.html", {"locations": locations})
 
 
+
 @require_POST
+@login_required
 def scan_barcode(request):
-    id_number = request.POST.get("id_no")
-
-    if not id_number:
-        return JsonResponse({"success": False, "message": "ID number is required"})
-
+    """Scan barcode for attendance"""
+    barcode_id = request.POST.get('barcode_id', '').strip()
+    event_id = request.POST.get('event_id')
+    
+    print(f"\n=== BARCODE SCAN ===")
+    print(f"Barcode: {barcode_id}")
+    print(f"Event ID: {event_id}")
+    
+    if not barcode_id:
+        return JsonResponse({
+            'success': False,
+            'message': 'Please scan a barcode'
+        })
+    
+    if not event_id:
+        return JsonResponse({
+            'success': False,
+            'message': 'Event ID is required'
+        })
+    
     try:
-        person = People.objects.get(id_no=id_number)
-        return JsonResponse(
-            {
-                "success": True,
-                "user_id": person.user_id.id,
-                "firstname": person.firstname,
-                "lastname": person.lastname,
-                "department": person.department.name,
-                "faculty": person.faculty.name,
-                "id_no": person.id_no,
-                "barcode_id": person.barcode_id,
-                "profile_pic": person.profile_pic.url if person.profile_pic else None,
-            }
-        )
-    except People.DoesNotExist:
-        return JsonResponse(
-            {"success": False, "message": "No student found with this ID number"}
-        )
+        # Find person by barcode_id
+        person = People.objects.select_related('user', 'faculty', 'department').filter(
+            barcode_id=barcode_id,
+            is_active=True
+        ).first()
+        
+        if not person:
+            return JsonResponse({
+                'success': False,
+                'message': 'No active student found with this barcode'
+            })
+        
+        # Get the event
+        event = AttendanceEvent.objects.get(id=event_id, is_active=True)
+        
+        # Check event time
+        now = timezone.now()
+        if now < event.start_time:
+            return JsonResponse({
+                'success': False,
+                'message': f'Event starts at {event.start_time.strftime("%H:%M")}'
+            })
+        
+        if now > event.end_time:
+            return JsonResponse({
+                'success': False,
+                'message': 'Event has ended'
+            })
+        
+        # Check existing attendance
+        existing_record = AttendanceRecord.objects.filter(
+            event=event,
+            user=person.user
+        ).first()
+        
+        if existing_record:
+            if not existing_record.time_out:
+                # Clock out
+                existing_record.time_out = now
+                existing_record.save()
+                
+                return JsonResponse({
+                    'success': True,
+                    'action': 'clock_out',
+                    'message': f'{person.firstname} clocked out',
+                    'name': f'{person.firstname} {person.lastname}',
+                    'barcode': person.barcode_id,
+                    'department': person.department.name if person.department else '',
+                    'time_in': existing_record.time_in.strftime('%H:%M:%S'),
+                    'time_out': existing_record.time_out.strftime('%H:%M:%S')
+                })
+            else:
+                return JsonResponse({
+                    'success': False,
+                    'message': 'Already attended this event',
+                    'already_attended': True,
+                    'name': f'{person.firstname} {person.lastname}',
+                    'time_in': existing_record.time_in.strftime('%H:%M:%S'),
+                    'time_out': existing_record.time_out.strftime('%H:%M:%S')
+                })
+        else:
+            # Clock in
+            record = AttendanceRecord.objects.create(
+                event=event,
+                user=person.user,
+                barcode_id=barcode_id,
+                time_in=now
+            )
+            
+            return JsonResponse({
+                'success': True,
+                'action': 'clock_in',
+                'message': f'{person.firstname} clocked in',
+                'name': f'{person.firstname} {person.lastname}',
+                'barcode': person.barcode_id,
+                'department': person.department.name if person.department else '',
+                'time_in': record.time_in.strftime('%H:%M:%S')
+            })
+            
+    except AttendanceEvent.DoesNotExist:
+        return JsonResponse({
+            'success': False,
+            'message': 'Event not found or inactive'
+        })
     except Exception as e:
-        return JsonResponse({"success": False, "message": str(e)})
-
+        print(f"Scan error: {str(e)}")
+        return JsonResponse({
+            'success': False,
+            'message': f'Error: {str(e)}'
+        })
+        
+        
 
 @login_required
 @require_POST

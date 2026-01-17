@@ -45,51 +45,51 @@
 //         }
 //     }
 
-//     function generateCalendar() {
-//         const calendarBody = document.getElementById('calendar-body');
-//         const monthHeader = document.getElementById('current-month');
-//         if (!calendarBody || !monthHeader) return;
+    function generateCalendar() {
+        const calendarBody = document.getElementById('calendar-body');
+        const monthHeader = document.getElementById('current-month');
+        if (!calendarBody || !monthHeader) return;
 
-//         const now = new Date();
-//         const monthNames = ["January", "February", "March", "April", "May", "June",
-//                           "July", "August", "September", "October", "November", "December"];
+        const now = new Date();
+        const monthNames = ["January", "February", "March", "April", "May", "June",
+                          "July", "August", "September", "October", "November", "December"];
         
-//         // Update month header
-//         monthHeader.textContent = `${monthNames[now.getMonth()]}, ${now.getFullYear()}`;
+        // Update month header
+        monthHeader.textContent = `${monthNames[now.getMonth()]}, ${now.getFullYear()}`;
 
-//         const firstDay = new Date(now.getFullYear(), now.getMonth(), 1).getDay();
-//         const lastDate = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+        const firstDay = new Date(now.getFullYear(), now.getMonth(), 1).getDay();
+        const lastDate = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
 
-//         calendarBody.innerHTML = ''; // Clear existing calendar
+        calendarBody.innerHTML = ''; // Clear existing calendar
 
-//         let day = 1;
-//         for (let i = 0; i < 6; i++) {
-//             const row = document.createElement("tr");
-//             let rowHasDays = false;
+        let day = 1;
+        for (let i = 0; i < 6; i++) {
+            const row = document.createElement("tr");
+            let rowHasDays = false;
             
-//             for (let j = 0; j < 7; j++) {
-//                 const cell = document.createElement("td");
-//                 if ((i === 0 && j < firstDay) || day > lastDate) {
-//                     cell.textContent = "";
-//                 } else {
-//                     cell.textContent = day;
-//                     if (day === now.getDate()) {
-//                         cell.classList.add("today");
-//                     }
-//                     day++;
-//                     rowHasDays = true;
-//                 }
-//                 row.appendChild(cell);
-//             }
+            for (let j = 0; j < 7; j++) {
+                const cell = document.createElement("td");
+                if ((i === 0 && j < firstDay) || day > lastDate) {
+                    cell.textContent = "";
+                } else {
+                    cell.textContent = day;
+                    if (day === now.getDate()) {
+                        cell.classList.add("today");
+                    }
+                    day++;
+                    rowHasDays = true;
+                }
+                row.appendChild(cell);
+            }
             
-//             // Only add row if it has days or we're still in the first week
-//             if (rowHasDays || i === 0) {
-//                 calendarBody.appendChild(row);
-//             } else {
-//                 break; // Stop adding empty rows
-//             }
-//         }
-//     }
+            // Only add row if it has days or we're still in the first week
+            if (rowHasDays || i === 0) {
+                calendarBody.appendChild(row);
+            } else {
+                break; // Stop adding empty rows
+            }
+        }
+    }
 
 //     // Initialize time and date functions
 //     updateTime();

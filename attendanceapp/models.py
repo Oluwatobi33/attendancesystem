@@ -43,12 +43,19 @@ class People(models.Model):
         ("Other", "Other"),
     ]
     department = models.ForeignKey(Department, on_delete=models.CASCADE)
-    user_id = models.OneToOneField(
-        User, on_delete=models.CASCADE, related_name="people_profile"
+    user = models.OneToOneField(  # Changed from user_id to user
+        User, 
+        on_delete=models.CASCADE, 
+        related_name="people_profile"
     )
-    barcode_id = models.CharField(max_length=100, unique=True, blank=True, null=True)
-    id_no = models.CharField(max_length=100, unique=True, blank=True, null=True)
-
+    barcode_id = models.CharField(
+        max_length=100, 
+        unique=True, 
+        blank=True, 
+        null=True,
+        verbose_name="Barcode ID"
+    )
+    
     # Enhanced email validation
     email = models.EmailField(
         unique=True,

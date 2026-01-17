@@ -28,6 +28,7 @@ DEBUG = True
 ALLOWED_HOSTS = ["*"]
 
 
+
 # Application definition
 
 INSTALLED_APPS = [
@@ -46,6 +47,7 @@ AUTHENTICATION_BACKENDS = [
     "attendanceapp.backends.ICTBackend",
     "django.contrib.auth.backends.ModelBackend",  # Keep this as fallback
 ]
+
 SESSION_ENGINE = "django.contrib.sessions.backends.db"  # Or 'signed_cookies'
 SESSION_COOKIE_SECURE = False  # True in production with HTTPS
 

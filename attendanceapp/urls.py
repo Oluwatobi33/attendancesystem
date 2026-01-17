@@ -22,6 +22,9 @@ urlpatterns = [
     path("location/", views.location, name="location"),
     path("scan-barcode/", views.scan_barcode, name="scan_barcode"),
     path("record-attendance/", views.record_attendance, name="record_attendance"),
+     path('attendance/check/', views.attendance_checker, name='attendance_checker'),
+     path('student/login/', views.people_login, name='people_login'),
+    path('student/logout/', views.people_logout, name='people_logout'),
     path(
         "password_reset/",
         CustomPasswordResetView.as_view(),  # Using your custom view
