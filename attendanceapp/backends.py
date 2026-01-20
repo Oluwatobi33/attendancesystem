@@ -6,20 +6,56 @@ from attendanceapp.models import *
 
 
 class EmailBackend(BaseBackend):
-    def authenticate(self, request, email=None, password=None, **kwargs):
-        print(f"Attempting authentication for email: {email}")  # Debug
+    def authenticate(self, request, username=None, password=None, email=None, **kwargs):
+        print(f"=== EmailBackend.authenticate ===")
+        print(f"Username parameter: {username}")
+        print(f"Email parameter: {email}")
+        print(f"Password provided: {'Yes' if password else 'No'}")
+        
+        UserModel = get_user_model()
+        
+        # Determine which email to use
+        email_to_check = email or username
+        
+        if not email_to_check or not password:
+            print("Missing email/username or password")
+            return None
+        
+        try:
+            # Find user by email (case-insensitive)
+            user = UserModel.objects.get(email__iexact=email_to_check)
+            print(f"User found: {user.username} ({user.email})")
+            print(f"User is active: {user.is_active}")
+            
+            if user.check_password(password):
+                print("Password matches!")
+                return user
+            else:
+                print("Password does NOT match")
+                return None
+                
+        except UserModel.DoesNotExist:
+            print(f"No user found with email: {email_to_check}")
+            # Try to find by username as fallback
+            try:
+                user = UserModel.objects.get(username=email_to_check)
+                print(f"User found by username: {user.username} ({user.email})")
+                if user.check_password(password):
+                    print("Password matches!")
+                    return user
+            except UserModel.DoesNotExist:
+                print(f"No user found with username: {email_to_check}")
+            return None
+        except Exception as e:
+            print(f"Authentication error: {e}")
+            return None
+
+    def get_user(self, user_id):
         UserModel = get_user_model()
         try:
-            user = UserModel.objects.get(email=email)
-            print(f"User found: {user}")  # Debug
-            if user.check_password(password):
-                print("Password matches!")  # Debug
-                return user
-            print("Password doesn't match")  # Debug
+            return UserModel.objects.get(pk=user_id)
         except UserModel.DoesNotExist:
-            print("User not found")  # Debug
-        return None
-
+            return None
 
 
 # class StaffBackend(BaseBackend):
