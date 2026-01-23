@@ -293,7 +293,16 @@ function toggleRoleFields() {
         // Set required for People fields
         ['people_barcode_id', 'people_phone', 'people_gender', 'people_faculty', 'people_department'].forEach(fieldId => {
             const field = document.getElementById(fieldId);
-            if (field) field.required = true;
+            if (field) {
+                field.required = true;
+                // Add asterisk to label
+                const label = field.previousElementSibling;
+                if (label && label.tagName === 'LABEL') {
+                    if (!label.innerHTML.includes('<span class="text-danger">*</span>')) {
+                        label.innerHTML = label.innerHTML.replace('</label>', ' <span class="text-danger">*</span></label>');
+                    }
+                }
+            }
         });
     } 
     else if (role === 'Staff') {
@@ -314,46 +323,7 @@ function toggleRoleFields() {
         });
     }
 }
-
-// Initialize on page load
-document.addEventListener('DOMContentLoaded', function() {
-    // Set initial role from form data or default
-    const roleSelect = document.getElementById('role');
-    const initialRole = roleSelect.value || '';
-    
-    if (initialRole) {
-        toggleRoleFields();
-    }
-    
-    // Handle role change
-    document.getElementById('role').addEventListener('change', toggleRoleFields);
-    
-    // Form validation
-    const form = document.getElementById('registrationForm');
-    form.addEventListener('submit', function(e) {
-        const role = document.getElementById('role').value;
-        let isValid = true;
-        
-        if (!role) {
-            alert('Please select a role');
-            e.preventDefault();
-            return false;
-        }
-        
-        // Check password match
-        const pass1 = document.getElementById('pass1').value;
-        const pass2 = document.getElementById('pass2').value;
-        if (pass1 !== pass2) {
-            alert('Passwords do not match');
-            e.preventDefault();
-            return false;
-        }
-        
-        return true;
-    });
-});
 </script>
-
 <script src="https://code.jquery.com/jquery-3.3.1.slim.min.js"></script>
 <script src="https://stackpath.bootstrapcdn.com/bootstrap/4.3.1/js/bootstrap.min.js"></script> 
 </body>

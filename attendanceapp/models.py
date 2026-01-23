@@ -13,8 +13,6 @@ import random
 from django.db.models.signals import pre_save
 from django.dispatch import receiver
 from django.contrib.auth import get_user_model
-
-
 User = get_user_model()
 
 
@@ -34,6 +32,7 @@ class Faculty(models.Model):
 
     def __str__(self):
         return self.name
+
 
 
 class People(models.Model):
@@ -76,6 +75,8 @@ class People(models.Model):
     firstname = models.CharField(max_length=50)
     lastname = models.CharField(max_length=50)
     faculty = models.ForeignKey(Faculty, on_delete=models.CASCADE)
+    date_created = models.DateTimeField(auto_now_add=True)
+    date_updated = models.DateTimeField(auto_now=True)
 
     # Enhanced phone validation
     phone_regex = RegexValidator(
@@ -128,16 +129,17 @@ class People(models.Model):
             raise ValidationError({"email": e.message})
 
         # Ensure email matches user's email if user exists
-        if self.user_id and self.email != self.user_id.email:
+        if self.user and self.email != self.user.email:
             raise ValidationError(
                 {"email": "Candidate email must match user account email"}
             )
 
     def __str__(self):
-        return f"{self.firstname} {self.lastname}"
+        return f"{self.firstname} {self.lastname} {self.barcode_id}"
 
     def get_full_name(self):
         return f"{self.firstname} {self.lastname}"
+
 
 
 class Session(models.Model):
@@ -198,44 +200,58 @@ class ICT(models.Model):
         blank=True,
         related_name="ict_members",
     )
-    # ..
     user = models.OneToOneField(
         User, on_delete=models.CASCADE, related_name="ict_profile"
     )
-    otp = models.CharField(max_length=6, null=True, blank=True)
-    otp_expiry = models.DateTimeField(null=True, blank=True)
+    otp_code = models.CharField(max_length=6, null=True, blank=True)
+    otp_code_expiry = models.DateTimeField(null=True, blank=True)
 
     def __str__(self):
         return f"{self.user.get_full_name()} (ICT Staff)"
 
     def generate_otp(self):
-        self.otp = str(random.randint(100000, 999999))
-        self.otp_expiry = timezone.now() + timedelta(minutes=30)
+        """Generate OTP code for login"""
+        import random
+        from django.utils import timezone
+        from datetime import timedelta
+        
+        # Generate 6-digit OTP
+        self.otp_code = str(random.randint(100000, 999999))
+        # Set expiry to 30 minutes from now
+        self.otp_code_expiry = timezone.now() + timedelta(minutes=30)
         self.save()
-        return self.otp
+        
+        print(f"Generated OTP for ICT {self.email}: {self.otp_code}")
+        print(f"OTP expires at: {self.otp_code_expiry}")
+        
+        return self.otp_code
 
-    class Meta:
-        indexes = [
-            models.Index(fields=["otp"]),
-            models.Index(fields=["otp_expiry"]),
-        ]
-
-    # In both Staff and ICT models
-    def verify_otp(self, otp):
-        """Verify OTP with proper null checks"""
-        if not self.otp or not self.otp_expiry:
+    def verify_otp(self, otp_code):
+        """Verify OTP code"""
+        from django.utils import timezone
+        
+        if not self.otp_code or not self.otp_code_expiry:
             return False
-
-        if timezone.now() > self.otp_expiry:
+        
+        if timezone.now() > self.otp_code_expiry:
             return False
-
-        if self.otp == otp:
-            self.otp = None
-            self.otp_expiry = None
+        
+        if self.otp_code == otp_code:
+            # Clear OTP after successful verification
+            self.otp_code = None
+            self.otp_code_expiry = None
             self.save()
             return True
-
+        
         return False
+
+    # KEEP ONLY ONE Meta CLASS - Remove any duplicate
+    class Meta:
+        indexes = [
+            models.Index(fields=["otp_code"]),  # CORRECT field name
+            models.Index(fields=["otp_code_expiry"]),  # CORRECT field name
+        ]
+
 
 
 class Staff(models.Model):
@@ -275,29 +291,20 @@ class Staff(models.Model):
     faculty = models.ForeignKey(
         "Faculty",
         on_delete=models.SET_NULL,
-        null=True,  # Keep null for db, but we'll validate in view
+        null=True,
         related_name="staff_members",
     )
     department = models.ForeignKey(
         "Department",
         on_delete=models.SET_NULL,
-        null=True,  # Keep null for db, but we'll validate in view
+        null=True,
         related_name="staff_members",
     )
 
     position = models.CharField(max_length=100)
-    otp = models.CharField(max_length=6, null=True, blank=True)
-    otp_expiry = models.DateTimeField(null=True, blank=True)
+    otp_code = models.CharField(max_length=6, null=True, blank=True)
+    otp_code_expiry = models.DateTimeField(null=True, blank=True)
     is_teaching = models.BooleanField(default=False)
-
-    class Meta:
-        constraints = [
-            models.UniqueConstraint(fields=["email"], name="unique_staff_email"),
-        ]
-        indexes = [
-            models.Index(fields=["otp"]),
-            models.Index(fields=["otp_expiry"]),
-        ]
 
     def __str__(self):
         return f"{self.firstname} {self.lastname} ({self.position})"
@@ -313,27 +320,48 @@ class Staff(models.Model):
         super().save(*args, **kwargs)
 
     def generate_otp(self):
-        """Generate and save a new OTP"""
-        self.otp = str(random.randint(100000, 999999))
-        self.otp_expiry = timezone.now() + timedelta(minutes=30)
+        """Generate OTP code for login"""
+        import random
+        from django.utils import timezone
+        from datetime import timedelta
+        
+        # Generate 6-digit OTP
+        self.otp_code = str(random.randint(100000, 999999))
+        # Set expiry to 30 minutes from now
+        self.otp_code_expiry = timezone.now() + timedelta(minutes=30)
         self.save()
-        return self.otp
-
-    def verify_otp(self, otp):
-        """Verify OTP with proper null checks"""
-        if not self.otp or not self.otp_expiry:
+        
+        print(f"Generated OTP for Staff {self.email}: {self.otp_code}")
+        print(f"OTP expires at: {self.otp_code_expiry}")
+        
+        return self.otp_code
+                          
+    def verify_otp(self, otp_code):
+        """Verify OTP code"""
+        from django.utils import timezone
+        
+        if not self.otp_code or not self.otp_code_expiry:
             return False
-
-        if timezone.now() > self.otp_expiry:
+        
+        if timezone.now() > self.otp_code_expiry:
             return False
-
-        if self.otp == otp:
-            self.otp = None
-            self.otp_expiry = None
+        
+        if self.otp_code == otp_code:
+            # Clear OTP after successful verification
+            self.otp_code = None
+            self.otp_code_expiry = None
             self.save()
-            return True
-
+            return True 
         return False
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["email"], name="unique_staff_email"),
+        ]
+        indexes = [
+            models.Index(fields=["otp_code"]),  # Fixed: changed from "otp" to "otp_code"
+            models.Index(fields=["otp_code_expiry"]),  # Fixed: changed from "otp_expiry" to "otp_code_expiry"
+        ]
 
 
 class Location(models.Model):
@@ -431,21 +459,19 @@ class AttendanceEvent(models.Model):
 
 class AttendanceRecord(models.Model):
     """Records of individuals attending events"""
-
+    
     event = models.ForeignKey(
         AttendanceEvent, on_delete=models.CASCADE, related_name="records"
     )
     user = models.ForeignKey(User, on_delete=models.CASCADE)
+    barcode_id = models.CharField(max_length=100)  # Required - this is what you scan
     time_in = models.DateTimeField(auto_now_add=True)
     time_out = models.DateTimeField(null=True, blank=True)
-    id_no = models.CharField(max_length=100)  # Store the ID number
-    barcode_id = models.CharField(
-        max_length=100, blank=True
-    )  # Optional barcode reference
-
+    
     class Meta:
-        unique_together = ("event", "user")
+        unique_together = ("event", "user", "barcode_id")  # Prevent duplicate scans
         ordering = ["-time_in"]
-
+    
     def __str__(self):
-        return f"{self.user} at {self.event}"
+        return f"{self.user} ({self.barcode_id}) at {self.event}"
+    

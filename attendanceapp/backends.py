@@ -76,55 +76,43 @@ class EmailBackend(BaseBackend):
 
 
 # attendanceapp/backends.py
-from django.contrib.auth.backends import ModelBackend
+from django.contrib.auth.backends import BaseBackend
 from django.contrib.auth import get_user_model
 
 User = get_user_model()
 
-
-class StaffICTBackend(ModelBackend):
-    def authenticate(self, request, **kwargs):
-        user = super().authenticate(request, **kwargs)
-        if user and (hasattr(user, "staff_profile") or hasattr(user, "ict")):
-            return user
-        return None
-
-    def get_user(self, user_id):
+class OTPBackend(BaseBackend):
+    """
+    Backend for authenticating users with OTP after email verification
+    """
+    def authenticate(self, request, user_id=None, role=None, **kwargs):
+        """
+        Authenticate a user who has already verified OTP
+        """
+        print(f"\n=== OTPBackend.authenticate ===")
+        print(f"User ID: {user_id}, Role: {role}")
+        
+        if not user_id:
+            return None
+        
         try:
-            user = User.objects.get(pk=user_id)
-            if hasattr(user, "staff_profile") or hasattr(user, "ict"):
+            user = User.objects.get(id=user_id)
+            
+            # Verify user has the appropriate profile
+            if role == 'staff' and hasattr(user, 'staff_profile'):
+                print(f"Staff user authenticated: {user.email}")
                 return user
-            return None
-        except User.DoesNotExist:
-            return None
-
-
-class ICTBackend(BaseBackend):
-    def authenticate(self, request, otp=None, **kwargs):
-        UserModel = get_user_model()
-        try:
-            # Try to find matching profile
-            try:
-                profile = ICT.objects.get(otp=otp)
-            except ICT.DoesNotExist:
-                try:
-                    profile = Staff.objects.get(otp=otp)
-                except Staff.DoesNotExist:
-                    return None
-
-            # Verify OTP is valid and not expired
-            if not profile.verify_otp(otp):
+            elif role == 'ict' and hasattr(user, 'ict_profile'):
+                print(f"ICT user authenticated: {user.email}")
+                return user
+            else:
+                print(f"User {user.email} doesn't have required profile for role {role}")
                 return None
-
-            # Get user and set backend path
-            user = profile.user
-            user.backend = f"{self.__module__}.{self.__class__.__name__}"
-            return user
-
-        except Exception as e:
-            print(f"Authentication error: {str(e)}")
+                
+        except User.DoesNotExist:
+            print(f"User with ID {user_id} not found")
             return None
-
+    
     def get_user(self, user_id):
         try:
             return User.objects.get(pk=user_id)

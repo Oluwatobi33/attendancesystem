@@ -1,98 +1,39 @@
 <!-- registration/verify_otp.html -->
-{% load static %}
-
-{% block content %}
-<div class="container">
-    <div class="row justify-content-center">
-        <div class="col-md-6 col-lg-5">
-            <div class="card shadow mt-5">
-                <div class="card-header bg-success text-white text-center">
-                    <h4 class="mb-0">
-                        <i class="fas fa-shield-alt me-2"></i>
-                        OTP Verification
-                    </h4>
-                </div>
-                <div class="card-body p-4">
-                    <!-- Messages -->
-                    {% if messages %}
-                    <div class="mb-3">
-                        {% for message in messages %}
-                        <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
-                            {{ message }}
-                            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                        </div>
-                        {% endfor %}
-                    </div>
-                    {% endif %}
-                    
-                    <div class="text-center mb-4">
-                        <div class="mb-3">
-                            <i class="fas fa-envelope-circle-check fa-3x text-success"></i>
-                        </div>
-                        <p class="text-muted">
-                            An OTP has been sent to:<br>
-                            <strong>{{ request.session.otp_email|default:"your email" }}</strong>
-                        </p>
-                    </div>
-                    
-                    <form method="POST" action="{% url 'verify_otp' %}">
-                        {% csrf_token %}
-                        
-                        <div class="form-group mb-4">
-                            <label for="otp" class="form-label">
-                                <i class="fas fa-key me-2"></i>Enter OTP Code
-                            </label>
-                            <input type="text" 
-                                   class="form-control form-control-lg text-center" 
-                                   id="otp" 
-                                   name="otp" 
-                                   placeholder="123456"
-                                   required
-                                   maxlength="6"
-                                   pattern="\d{6}"
-                                   title="Enter 6-digit OTP"
-                                   autofocus>
-                            <div class="form-text">
-                                6-digit code from your email (Expires in 30 minutes)
-                            </div>
-                        </div>
-                        
-                        <div class="d-grid gap-2">
-                            <button type="submit" class="btn btn-success btn-lg">
-                                <i class="fas fa-check-circle me-2"></i>Verify OTP
-                            </button>
-                        </div>
-                    </form>
-                    
-                    <hr class="my-4">
-                    
-                    <div class="text-center">
-                        <p class="mb-2">
-                            <a href="{% url 'login_request' %}" class="text-decoration-none">
-                                <i class="fas fa-arrow-left me-1"></i>Back to Login
-                            </a>
-                        </p>
-                        <p class="mb-0 small text-muted">
-                            Didn't receive OTP? Check spam folder or try again.
-                        </p>
-                    </div>
-                </div>
-            </div>
-            
-            <div class="alert alert-info mt-3">
-                <div class="d-flex">
-                    <div class="flex-shrink-0">
-                        <i class="fas fa-info-circle"></i>
-                    </div>
-                    <div class="flex-grow-1 ms-3">
-                        <small>
-                            <strong>Note:</strong> For development, check console for OTP.
-                            In production, OTP will be sent to your email.
-                        </small>
-                    </div>
-                </div>
-            </div>
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Verify OTP</title>
+</head>
+<body>
+    <h2>Verify OTP</h2>
+    
+    {% if messages %}
+    <div class="messages">
+        {% for message in messages %}
+        <div class="alert alert-{{ message.tags }}">
+            {{ message }}
         </div>
+        {% endfor %}
     </div>
-</div>
-{% endblock %}
+    {% endif %}
+    
+    <form method="POST" action="{% url 'verify_otp' %}">
+        {% csrf_token %}
+        
+        <div class="form-group">
+            <label for="otp_code">Enter OTP:</label>
+            <input type="text" id="otp_code" name="otp_code" 
+                   placeholder="Enter 6-digit OTP" 
+                   required 
+                   autofocus 
+                   pattern="\d{6}" 
+                   title="Please enter a 6-digit OTP">
+            <small>Check your email for the OTP code</small>
+        </div>
+        
+        <button type="submit">Verify OTP</button>
+    </form>
+    
+    <p><a href="{% url 'login_request' %}">Back to Login</a></p>
+</body>
+</html>
