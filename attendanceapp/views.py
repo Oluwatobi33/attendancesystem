@@ -19,6 +19,7 @@ from django.contrib.sites.shortcuts import get_current_site
 from .models import People, Staff, ICT
 from django.core.mail import send_mail
 from django.conf import settings
+from django.utils.timezone import make_aware
 from django.core.mail import EmailMessage
 from django.db import IntegrityError
 from django.core.validators import validate_email
@@ -40,6 +41,7 @@ from .models import *
 
 from .models import People, AttendanceRecord, Session
 from django.utils import timezone
+
 from datetime import timedelta, datetime
 import random
 
@@ -57,6 +59,12 @@ from django.contrib import messages
 from django.contrib.auth.models import User
 from django.db import transaction
 from django.urls import reverse
+
+
+from django.views.decorators.http import require_POST
+from django.contrib.auth.decorators import login_required
+from .models import People, AttendanceRecord, AttendanceEvent
+from django.utils import timezone
 
 from django.contrib.auth.views import (
     PasswordResetView,
@@ -375,6 +383,11 @@ def login_request(request):
     if request.method == "POST":
         email = request.POST.get("email", "").lower().strip()
         
+        # Clear any old session data first
+        for key in ['otp_user_id', 'otp_role', 'otp_email', 'otp_created']:
+            if key in request.session:
+                del request.session[key]
+        
         try:
             user = User.objects.get(email=email)
             print(f"\n=== LOGIN REQUEST ===")
@@ -392,14 +405,16 @@ def login_request(request):
                 messages.error(request, "No valid account found.")
                 return redirect("login_request")
             
-            # Debug: Check available methods
+            print(f"Profile type: {type(profile)}")
             print(f"Profile methods: {[m for m in dir(profile) if 'otp' in m.lower() or 'generate' in m.lower()]}")
             
-            # Try different method names
+            # Generate OTP - FIXED THE BUG HERE
             if hasattr(profile, 'generate_otp'):
                 otp = profile.generate_otp()
+                print(f"Used generate_otp() method")
             elif hasattr(profile, 'generate_otp_code'):
-                otp = profile.generate_otp()
+                otp = profile.generate_otp_code()  # FIXED: was calling generate_otp() instead
+                print(f"Used generate_otp_code() method")
             else:
                 messages.error(request, "System error: OTP generation failed.")
                 return redirect("login_request")
@@ -413,6 +428,11 @@ def login_request(request):
             request.session['otp_role'] = role
             request.session['otp_email'] = email
             request.session['otp_created'] = timezone.now().isoformat()
+            
+            # Debug session storage
+            print(f"Session stored - user_id: {request.session.get('otp_user_id')}")
+            print(f"Session stored - role: {request.session.get('otp_role')}")
+            print(f"Session stored - email: {request.session.get('otp_email')}")
             
             messages.success(request, f"OTP sent to {email}!")
             return redirect("verify_otp")
@@ -471,10 +491,6 @@ def dashboard(request):
         return redirect("login_request")
 
     return render(request, "registration/dashboard.html", context)
-
-
-
-
 
 
 @login_required
@@ -577,6 +593,7 @@ def attendance_checker(request):
     }
     
     return render(request, 'attendance/attendance_checker.html', context)
+
 
 def people_login(request):
     """Login view specifically for Students (People) - Email/Password login"""
@@ -750,14 +767,13 @@ def custom_logout(request):
 
 
 
-
 def verify_otp(request):
     """Verify OTP for Staff/ICT login"""
     if request.method == "POST":
         otp_entered = request.POST.get("otp_code", "").strip()
         
         print(f"\n=== OTP VERIFICATION ===")
-        print(f"Entered OTP: {otp_entered}")
+        print(f"Entered OTP: '{otp_entered}'")
         
         # Get OTP session data
         user_id = request.session.get('otp_user_id')
@@ -768,7 +784,12 @@ def verify_otp(request):
         print(f"Session data - User ID: {user_id}, Role: {role}, Email: {email}")
         print(f"OTP created string: {otp_created_str}")
         
-        if not all([user_id, role, otp_entered]):
+        # Check if OTP was entered
+        if not otp_entered:
+            messages.error(request, "Please enter the OTP code.")
+            return render(request, "registration/verify_otp.html")
+        
+        if not all([user_id, role]):
             messages.error(request, "Invalid OTP session. Please login again.")
             return redirect("login_request")
         
@@ -776,7 +797,8 @@ def verify_otp(request):
         if otp_created_str:
             try:
                 # Parse the datetime string
-                otp_created = datetime.fromisoformat(otp_created_str)
+                from datetime import datetime
+                otp_created = datetime.fromisoformat(otp_created_str.replace('Z', '+00:00'))
                 now = timezone.now()
                 
                 # Check if OTP is expired (30 minutes)
@@ -803,8 +825,10 @@ def verify_otp(request):
             # Get profile based on role
             if role == 'staff':
                 profile = user.staff_profile
+                print(f"Found Staff profile: {profile}")
             elif role == 'ict':
                 profile = user.ict_profile
+                print(f"Found ICT profile: {profile}")
             else:
                 messages.error(request, "Invalid user role.")
                 return redirect("login_request")
@@ -813,11 +837,13 @@ def verify_otp(request):
             print(f"Profile OTP code: {profile.otp_code}")
             print(f"Profile OTP expiry: {profile.otp_code_expiry}")
             
-            # Verify OTP using the correct method name
-            if hasattr(profile, 'verify_otp_code'):
-                is_valid = profile.verify_otp_code(otp_entered)
-            elif hasattr(profile, 'verify_otp'):
+            # Verify OTP
+            if hasattr(profile, 'verify_otp'):
                 is_valid = profile.verify_otp(otp_entered)
+                print(f"Using verify_otp() method")
+            elif hasattr(profile, 'verify_otp_code'):
+                is_valid = profile.verify_otp_code(otp_entered)
+                print(f"Using verify_otp_code() method")
             else:
                 messages.error(request, "System error. Please contact administrator.")
                 return redirect("login_request")
@@ -830,8 +856,17 @@ def verify_otp(request):
                     if key in request.session:
                         del request.session[key]
                 
-                # Login user
+                # ========== IMPORTANT: Set the backend ==========
+                # Option 1: Use OTPBackend (recommended)
+                user.backend = 'attendanceapp.backends.OTPBackend'
+                
+                # Option 2: Or use ModelBackend (fallback)
+                # user.backend = 'django.contrib.auth.backends.ModelBackend'
+                
+                # Login user with the specified backend
                 login(request, user)
+                print(f"User logged in successfully: {user.email}")
+                
                 messages.success(request, f"Welcome back, {user.get_full_name() or user.username}!")
                 
                 # Redirect to dashboard
@@ -851,9 +886,6 @@ def verify_otp(request):
     
     # Render OTP verification page
     return render(request, "registration/verify_otp.html")
-
-
-
 
 
 
@@ -935,13 +967,6 @@ def create_event(request):
     locations = Location.objects.all()
     return render(request, "attendance/create.html", {"locations": locations})
 
-
-    
-from django.http import JsonResponse
-from django.views.decorators.http import require_POST
-from django.contrib.auth.decorators import login_required
-from .models import People, AttendanceRecord, AttendanceEvent
-from django.utils import timezone
 
 @require_POST
 @login_required

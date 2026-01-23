@@ -43,8 +43,7 @@ INSTALLED_APPS = [
 
 AUTHENTICATION_BACKENDS = [
     "attendanceapp.backends.EmailBackend",
-    "attendanceapp.backends.StaffICTBackend",
-    "attendanceapp.backends.ICTBackend",
+    "attendanceapp.backends.OTPBackend",
     "django.contrib.auth.backends.ModelBackend",  # Keep this as fallback
 ]
 
