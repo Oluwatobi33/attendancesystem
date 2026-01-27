@@ -253,7 +253,6 @@ class ICT(models.Model):
         ]
 
 
-
 class Staff(models.Model):
     """Staff member model (teaching/non-teaching)"""
 
@@ -337,32 +336,56 @@ class Staff(models.Model):
         return self.otp_code
                           
     def verify_otp(self, otp_code):
-        """Verify OTP code"""
+        """Verify OTP code with detailed debugging"""
         from django.utils import timezone
         
-        if not self.otp_code or not self.otp_code_expiry:
+        print(f"\n=== DEBUG: Staff.verify_otp() called ===")
+        print(f"Entered OTP: '{otp_code}'")
+        print(f"Stored OTP: '{self.otp_code}'")
+        print(f"OTP expiry: {self.otp_code_expiry}")
+        print(f"Current time: {timezone.now()}")
+        
+        # Check if OTP exists
+        if not self.otp_code:
+            print("ERROR: No OTP stored in profile")
             return False
         
-        if timezone.now() > self.otp_code_expiry:
+        if not self.otp_code_expiry:
+            print("ERROR: No OTP expiry stored")
             return False
+        
+        # Check if OTP is expired
+        if timezone.now() > self.otp_code_expiry:
+            print("ERROR: OTP expired")
+            print(f"Current time: {timezone.now()}")
+            print(f"Expiry time: {self.otp_code_expiry}")
+            print(f"Difference: {timezone.now() - self.otp_code_expiry}")
+            return False
+        
+        # Compare OTPs
+        print(f"Comparing: entered='{otp_code}' vs stored='{self.otp_code}'")
+        print(f"Are they equal? {self.otp_code == otp_code}")
+        print(f"Type of entered: {type(otp_code)}, Type of stored: {type(self.otp_code)}")
         
         if self.otp_code == otp_code:
+            print("SUCCESS: OTP matches!")
             # Clear OTP after successful verification
             self.otp_code = None
             self.otp_code_expiry = None
             self.save()
-            return True 
+            return True
+        
+        print("ERROR: OTP does not match")
         return False
-
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["email"], name="unique_staff_email"),
         ]
         indexes = [
-            models.Index(fields=["otp_code"]),  # Fixed: changed from "otp" to "otp_code"
-            models.Index(fields=["otp_code_expiry"]),  # Fixed: changed from "otp_expiry" to "otp_code_expiry"
+            models.Index(fields=["otp_code"]),  # CORRECT field name
+            models.Index(fields=["otp_code_expiry"]),  # CORRECT field name
         ]
-
+    
 
 class Location(models.Model):
     """Physical location where attendance is taken"""

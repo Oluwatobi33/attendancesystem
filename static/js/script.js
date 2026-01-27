@@ -1,36 +1,14 @@
-// document.addEventListener('DOMContentLoaded', function() {
-//     // ======================
-//     // Utility Functions
-//     // ======================
-//     function getCookie(name) {
-//         let cookieValue = null;
-//         if (document.cookie && document.cookie !== '') {
-//             const cookies = document.cookie.split(';');
-//             for (let i = 0; i < cookies.length; i++) {
-//                 const cookie = cookies[i].trim();
-//                 if (cookie.substring(0, name.length + 1) === (name + '=')) {
-//                     cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
-//                     break;
-//                 }
-//             }
-//         }
-//         return cookieValue;
-//     }
+document.addEventListener("DOMContentLoaded", function () {
+  // Main Application Controller
+  const AttendanceApp = {
+    // Initialize all components
+    init: function() {
+      this.initTimeAndDate();
+      this.initBarcodeScanner();
+      this.setupEventListeners();
+    },
 
-//     // ======================
-//     // Time and Date Functions
-//     // ======================
-//     function updateTime() {
-//         const now = new Date();
-//         const hours = now.getHours();
-//         const mins = now.getMinutes().toString().padStart(2, '0');
-//         const ampm = hours >= 12 ? 'PM' : 'AM';
-//         const displayHours = hours % 12 || 12;
-//         const timeElement = document.getElementById('time');
-//         if (timeElement) {
-//             timeElement.textContent = `${displayHours}:${mins} ${ampm}`;
-//         }
-//     }
+    // [Previous time/date functions remain the same...]
 
 //     function updateGreeting() {
 //         const hour = new Date().getHours();
@@ -230,91 +208,189 @@ document.addEventListener('DOMContentLoaded', function() {
     if (!barcodeInput || !attendanceResult || !nextStudentBtn) {
         console.error('Required elements not found');
         return;
-    }
+      }
 
-    // Process the scanned ID number
-    async function processIDNumber(idNumber) {
-        const eventElement = document.querySelector('.session-info');
-        if (!eventElement || !eventElement.dataset.eventId) {
-            alert('No active event found. Please create an event first.');
-            return;
+      this.barcodeInput.addEventListener('keypress', this.handleBarcodeScan.bind(this));
+    },
+
+    handleBarcodeScan: async function(e) {
+      if (e.key === 'Enter') {
+        const barcode = this.barcodeInput.value.trim();
+        if (!barcode) return;
+        
+        const eventId = document.getElementById('event-id')?.value;
+        if (!eventId) {
+          this.showError("No event selected");
+          return;
         }
-
-        const eventId = eventElement.dataset.eventId;
 
         try {
-            // 1. Verify the student exists
-            const scanResponse = await fetch('/scan-barcode/', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded',
-                    'X-CSRFToken': getCookie('csrftoken'),
-                },
-                body: `id_no=${encodeURIComponent(idNumber)}`
-            });
+          // Show loading state
+          this.showLoading();
 
-            if (!scanResponse.ok) {
-                throw new Error('Network response was not ok');
-            }
+          // 1. First call scan_barcode endpoint to get student data
+          const scanData = await this.fetchStudentData(barcode, eventId);
+          
+          if (!scanData.success) {
+            throw new Error(scanData.message || 'No student record found');
+          }
 
-            const scanData = await scanResponse.json();
-            
-            if (!scanData.success) {
-                throw new Error(scanData.message || 'Student not found');
-            }
+          // Display student info immediately while processing attendance
+          this.displayStudentInfo(scanData);
 
-            // 2. Record attendance
-            const attendanceResponse = await fetch('/record-attendance/', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded',
-                    'X-CSRFToken': getCookie('csrftoken'),
-                },
-                body: new URLSearchParams({
-                    event_id: eventId,
-                    user_id: scanData.user_id,
-                    id_no: scanData.id_no,
-                    barcode_id: scanData.barcode_id || ''
-                })
-            });
-
-            if (!attendanceResponse.ok) {
-                throw new Error('Failed to record attendance');
-            }
-
-            const attendanceData = await attendanceResponse.json();
-            
-            if (!attendanceData.success) {
-                throw new Error(attendanceData.message || 'Attendance recording failed');
-            }
-
-            // 3. Display student information
-            studentName.textContent = `${scanData.firstname} ${scanData.lastname}`;
-            studentDept.textContent = scanData.department;
-            studentFaculty.textContent = scanData.faculty;
-            studentPhoto.src = scanData.profile_pic || '/static/images/default_profile.png';
-            
-            attendanceResult.style.display = 'block';
-            barcodeInput.value = ''; // Clear input field
-
+          // 2. Then call record_attendance endpoint
+          const attendanceData = await this.recordAttendance(eventId, scanData);
+          
+          // Update with attendance result
+          this.updateAttendanceResult(scanData, attendanceData);
+          
         } catch (error) {
-            console.error('Error:', error);
-            alert(`Error: ${error.message}`);
+          console.error("Error:", error);
+          this.showError(error.message);
         }
-    }
+      }
+    },
 
-    // Event Listeners
-    barcodeInput.addEventListener('keypress', function(e) {
-        if (e.key === 'Enter') {
-            const idNumber = barcodeInput.value.trim();
-            if (idNumber) {
-                processIDNumber(idNumber);
-            }
-        }
-    });
+    fetchStudentData: async function(barcode, eventId) {
+      console.log("Calling scan_barcode endpoint...");
+      const response = await fetch('/scan-barcode/', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'X-CSRFToken': this.getCSRFToken(),
+        },
+        body: new URLSearchParams({
+          id_no: barcode,
+          event_id: eventId
+        })
+      });
+      
+      if (!response.ok) {
+        throw new Error('Network response was not ok');
+      }
+      
+      const data = await response.json();
+      console.log("Scan response:", data);
+      
+      if (!data.success) {
+        throw new Error(data.message || 'Failed to fetch student data');
+      }
+      
+      return data;
+    },
 
-    nextStudentBtn.addEventListener('click', function() {
-        attendanceResult.style.display = 'none';
-        barcodeInput.focus();
-    });
+    recordAttendance: async function(eventId, studentData) {
+      console.log("Calling record_attendance endpoint...");
+      const response = await fetch('/record-attendance/', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'X-CSRFToken': this.getCSRFToken(),
+        },
+        body: new URLSearchParams({
+          event_id: eventId,
+          user_id: studentData.user_id,
+          id_no: studentData.id_no,
+          barcode_id: studentData.barcode_id || ''
+        })
+      });
+      
+      if (!response.ok) {
+        throw new Error('Network response was not ok');
+      }
+      
+      const data = await response.json();
+      console.log("Attendance response:", data);
+      
+      if (!data.success) {
+        throw new Error(data.message || 'Failed to record attendance');
+      }
+      
+      return data;
+    },
+
+    // Display Functions
+    showLoading: function() {
+      this.resultDiv.innerHTML = `
+        <div class="alert alert-info">
+          <i class="fas fa-spinner fa-spin"></i> Processing barcode...
+        </div>
+      `;
+      this.resultDiv.style.display = 'block';
+    },
+
+    displayStudentInfo: function(studentData) {
+      this.resultDiv.innerHTML = `
+        <div class="student-info">
+          <img src="${studentData.profile_pic || '/static/images/default_profile.png'}" 
+               class="profile-pic" alt="Student Photo">
+          <h3>${studentData.firstname} ${studentData.lastname}</h3>
+          <div class="student-details">
+            <p><span class="detail-label">ID:</span> ${studentData.id_no}</p>
+            <p><span class="detail-label">Department:</span> ${studentData.department}</p>
+            <p><span class="detail-label">Faculty:</span> ${studentData.faculty}</p>
+          </div>
+          <div class="processing-status">
+            <i class="fas fa-spinner fa-spin"></i> Recording attendance...
+          </div>
+        </div>
+      `;
+      this.resultDiv.style.display = 'block';
+    },
+
+    updateAttendanceResult: function(studentData, attendanceData) {
+      const statusClass = attendanceData.success ? 'success' : 'danger';
+      const statusIcon = attendanceData.success ? 'check-circle' : 'times-circle';
+      
+      this.resultDiv.innerHTML = `
+        <div class="alert alert-${statusClass}">
+          <i class="fas fa-${statusIcon}"></i> ${attendanceData.message}
+          ${attendanceData.action ? `<br><small>Action: ${attendanceData.action.replace('_', ' ')}</small>` : ''}
+        </div>
+        <div class="student-info">
+          <img src="${studentData.profile_pic || '/static/images/default_profile.png'}" 
+               class="profile-pic" alt="Student Photo">
+          <h3>${studentData.firstname} ${studentData.lastname}</h3>
+          <div class="student-details">
+            <p><span class="detail-label">ID:</span> ${studentData.id_no}</p>
+            <p><span class="detail-label">Department:</span> ${studentData.department}</p>
+            <p><span class="detail-label">Faculty:</span> ${studentData.faculty}</p>
+          </div>
+          <button id="next-btn" class="btn btn-primary">
+            <i class="fas fa-user-plus"></i> Next Student
+          </button>
+        </div>
+      `;
+      
+      document.getElementById('next-btn').addEventListener('click', () => {
+        this.resetScanner();
+      });
+    },
+
+    showError: function(message) {
+      this.resultDiv.innerHTML = `
+        <div class="alert alert-danger">
+          <i class="fas fa-exclamation-circle"></i> ${message}
+        </div>
+        <button id="retry-btn" class="btn btn-primary">
+          <i class="fas fa-redo"></i> Try Again
+        </button>
+      `;
+      
+      document.getElementById('retry-btn').addEventListener('click', () => {
+        this.resetScanner();
+      });
+    },
+
+    resetScanner: function() {
+      this.resultDiv.style.display = 'none';
+      this.barcodeInput.value = '';
+      this.barcodeInput.focus();
+    },
+
+    // [Utility functions and other methods remain the same...]
+  };
+
+  // Initialize the application
+  AttendanceApp.init();
 });

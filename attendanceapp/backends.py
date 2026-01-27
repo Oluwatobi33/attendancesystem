@@ -5,6 +5,7 @@ from .models import *
 from attendanceapp.models import *
 
 
+
 class EmailBackend(BaseBackend):
     def authenticate(self, request, username=None, password=None, email=None, **kwargs):
         print(f"=== EmailBackend.authenticate ===")
@@ -58,30 +59,47 @@ class EmailBackend(BaseBackend):
             return None
 
 
-# class StaffBackend(BaseBackend):
-#     def authenticate(self, request, email=None, otp=None, **kwargs):
-#         try:
-#             user = User.objects.get(email=email)
-#             Staff = Staff.objects.get(user=user)
-#             if Staff.verify_otp(otp):
-#                 return user
-#         except (User.DoesNotExist, Staff.DoesNotExist):
-#             return None
-
-#     def get_user(self, user_id):
-#         try:
-#             return User.objects.get(pk=user_id)
-#         except User.DoesNotExist:
-#             return None
-
-
-# attendanceapp/backends.py
-from django.contrib.auth.backends import BaseBackend
-from django.contrib.auth import get_user_model
-
 User = get_user_model()
 
+
 class OTPBackend(BaseBackend):
+    """
+    Backend for authenticating users after OTP verification
+    """
+    def authenticate(self, request, user_id=None, role=None, **kwargs):
+        """
+        Authenticate a user who has already verified OTP
+        This is called after OTP verification succeeds
+        """
+        print(f"\n=== OTPBackend.authenticate ===")
+        print(f"User ID: {user_id}, Role: {role}")
+        
+        if not user_id or not role:
+            return None
+        
+        try:
+            user = User.objects.get(id=user_id)
+            
+            # Verify user has the appropriate profile
+            if role == 'staff' and hasattr(user, 'staff_profile'):
+                print(f"Staff user authenticated via OTP: {user.email}")
+                return user
+            elif role == 'ict' and hasattr(user, 'ict_profile'):
+                print(f"ICT user authenticated via OTP: {user.email}")
+                return user
+            else:
+                print(f"User {user.email} doesn't have required profile for role {role}")
+                return None
+                
+        except User.DoesNotExist:
+            print(f"User with ID {user_id} not found")
+            return None
+    
+    def get_user(self, user_id):
+        try:
+            return User.objects.get(pk=user_id)
+        except User.DoesNotExist:
+            return None
     """
     Backend for authenticating users with OTP after email verification
     """

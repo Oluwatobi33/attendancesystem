@@ -1,195 +1,954 @@
 {% load static %}
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Anchor University Attendance</title>
-    <link rel="stylesheet" href="{% static 'css/style.css' %}" />
     <link
       rel="stylesheet"
       href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css"
     />
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+        font-family: "Segoe UI", system-ui, sans-serif;
+      }
+
+      body {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        min-height: 100vh;
+        padding: 20px;
+      }
+
+      .header {
+        background: white;
+        padding: 20px;
+        border-radius: 20px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 30px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+      }
+
+      .logo {
+        height: 60px;
+      }
+
+      .motto {
+        color: #4a5568;
+        font-size: 1.1rem;
+        font-weight: 500;
+      }
+
+      .main-container {
+        max-width: 1200px;
+        margin: 0 auto;
+      }
+
+      .greeting-card {
+        background: white;
+        padding: 30px;
+        border-radius: 20px;
+        margin-bottom: 30px;
+        text-align: center;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+      }
+
+      .greeting-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+      }
+
+      .time-display {
+        background: #f7fafc;
+        padding: 10px 20px;
+        border-radius: 10px;
+        font-size: 1.2rem;
+        font-weight: bold;
+        color: #4a5568;
+      }
+
+      .avatar {
+        width: 80px;
+        height: 80px;
+        margin: 0 auto 20px;
+      }
+
+      .avatar img {
+        width: 100%;
+        height: 100%;
+        border-radius: 50%;
+        object-fit: cover;
+        border: 4px solid #667eea;
+      }
+
+      h1 {
+        color: #2d3748;
+        margin-bottom: 15px;
+        font-size: 2.5rem;
+      }
+
+      .welcome-message {
+        color: #718096;
+        font-size: 1.1rem;
+        line-height: 1.6;
+        max-width: 800px;
+        margin: 0 auto;
+      }
+
+      .session-info {
+        background: white;
+        padding: 25px;
+        border-radius: 20px;
+        margin-bottom: 30px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+      }
+
+      .session-info h3 {
+        color: #2d3748;
+        margin-bottom: 20px;
+        font-size: 1.4rem;
+      }
+
+      .event-card {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 25px;
+        border-radius: 15px;
+        margin-top: 20px;
+      }
+
+      .event-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+      }
+
+      .event-header h4 {
+        font-size: 1.5rem;
+        margin: 0;
+      }
+
+      .event-time {
+        display: flex;
+        gap: 10px;
+      }
+
+      .badge {
+        background: rgba(255, 255, 255, 0.2);
+        padding: 8px 15px;
+        border-radius: 20px;
+        font-size: 0.9rem;
+      }
+
+      .event-details {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: 15px;
+        margin-top: 20px;
+      }
+
+      .detail-item {
+        background: rgba(255, 255, 255, 0.1);
+        padding: 15px;
+        border-radius: 10px;
+      }
+
+      .detail-item i {
+        margin-right: 10px;
+      }
+
+      .scanner-section {
+        background: white;
+        border-radius: 20px;
+        overflow: hidden;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+      }
+
+      .scanner-header {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 20px;
+        text-align: center;
+      }
+
+      .scanner-header h4 {
+        margin: 0;
+        font-size: 1.4rem;
+      }
+
+      .scanner-body {
+        padding: 30px;
+      }
+
+      .scanner-display {
+        text-align: center;
+        padding: 40px;
+        background: #f7fafc;
+        border-radius: 15px;
+        margin-bottom: 20px;
+      }
+
+      .scanner-icon {
+        color: #667eea;
+        font-size: 4rem;
+        margin-bottom: 20px;
+      }
+
+      .manual-input {
+        background: white;
+        padding: 20px;
+        border-radius: 15px;
+        border: 2px dashed #cbd5e0;
+      }
+
+      .manual-input label {
+        display: block;
+        margin-bottom: 10px;
+        color: #4a5568;
+        font-weight: 500;
+      }
+
+      .input-group {
+        display: flex;
+        gap: 10px;
+      }
+
+      .input-group input {
+        flex: 1;
+        padding: 15px;
+        border: 2px solid #e2e8f0;
+        border-radius: 10px;
+        font-size: 1.1rem;
+        outline: none;
+        transition: border-color 0.3s;
+      }
+
+      .input-group input:focus {
+        border-color: #667eea;
+      }
+
+      .input-group button {
+        padding: 0 30px;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        border: none;
+        border-radius: 10px;
+        font-size: 1.1rem;
+        cursor: pointer;
+        transition: transform 0.3s;
+      }
+
+      .input-group button:hover {
+        transform: translateY(-2px);
+      }
+
+      .loading {
+        text-align: center;
+        padding: 20px;
+      }
+
+      .spinner {
+        border: 4px solid #f3f3f3;
+        border-top: 4px solid #667eea;
+        border-radius: 50%;
+        width: 40px;
+        height: 40px;
+        animation: spin 1s linear infinite;
+        margin: 0 auto 15px;
+      }
+
+      @keyframes spin {
+        0% {
+          transform: rotate(0deg);
+        }
+        100% {
+          transform: rotate(360deg);
+        }
+      }
+
+      .result-card {
+        background: white;
+        border-radius: 15px;
+        padding: 30px;
+        margin-top: 20px;
+        box-shadow: 0 5px 20px rgba(0, 0, 0, 0.1);
+        text-align: center;
+      }
+
+      .result-success {
+        color: #38a169;
+      }
+
+      .result-error {
+        color: #e53e3e;
+      }
+
+      .student-info {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        margin: 20px 0;
+      }
+
+      .student-photo {
+        width: 120px;
+        height: 120px;
+        border-radius: 50%;
+        object-fit: cover;
+        border: 4px solid #667eea;
+        margin-bottom: 20px;
+      }
+
+      .student-details {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 15px;
+        margin-top: 20px;
+        text-align: left;
+      }
+
+      .detail-box {
+        background: #f7fafc;
+        padding: 15px;
+        border-radius: 10px;
+      }
+
+      .time-display-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+        margin: 30px 0;
+      }
+
+      .time-box {
+        background: #f7fafc;
+        padding: 20px;
+        border-radius: 10px;
+        text-align: center;
+      }
+
+      .time-box h6 {
+        color: #4a5568;
+        margin-bottom: 10px;
+      }
+
+      .time-value {
+        font-size: 1.8rem;
+        font-weight: bold;
+      }
+
+      .clock-in {
+        color: #38a169;
+      }
+
+      .clock-out {
+        color: #e53e3e;
+      }
+
+      .action-buttons {
+        display: flex;
+        gap: 15px;
+        justify-content: center;
+        margin-top: 30px;
+      }
+
+      .btn {
+        padding: 12px 30px;
+        border-radius: 10px;
+        font-size: 1rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s;
+        border: none;
+      }
+
+      .btn-primary {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+      }
+
+      .btn-secondary {
+        background: #e2e8f0;
+        color: #4a5568;
+      }
+
+      .btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+      }
+
+      .alert {
+        padding: 20px;
+        border-radius: 10px;
+        margin: 20px 0;
+        text-align: center;
+      }
+
+      .alert-warning {
+        background: #fed7d7;
+        color: #c53030;
+      }
+
+      .alert-info {
+        background: #bee3f8;
+        color: #2c5282;
+      }
+
+      @media (max-width: 768px) {
+        .header {
+          flex-direction: column;
+          text-align: center;
+          gap: 15px;
+        }
+
+        .event-header {
+          flex-direction: column;
+          gap: 15px;
+          text-align: center;
+        }
+
+        .event-time {
+          justify-content: center;
+        }
+
+        .student-details {
+          grid-template-columns: 1fr;
+        }
+
+        .time-display-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .action-buttons {
+          flex-direction: column;
+        }
+      }
+    </style>
   </head>
   <body>
-    <header class="header">
-      <img
-        src="https://i.ibb.co/0tJXTCd/anchor-logo.png"
-        alt="Anchor University Logo"
-        class="logo"
-      />
-      <h2 class="motto">Character, Competence, Courage...</h2>
-    </header>
+    <div class="main-container">
+      <!-- Header -->
+      <div class="header">
+        <img
+          src="https://i.ibb.co/0tJXTCd/anchor-logo.png"
+          alt="Anchor University Logo"
+          class="logo"
+        />
+        <h2 class="motto">Character, Competence, Courage...</h2>
+      </div>
 
-    <main class="container">
-      <section class="greeting-card">
-        <div class="time">
-          <span class="icon">⏰</span>
-          <span id="time">--:-- --</span>
+      <!-- Greeting Card -->
+      <div class="greeting-card">
+        <div class="greeting-header">
+          <div class="time-display" id="timeDisplay">--:-- --</div>
+          <div class="avatar">
+            <img src="https://i.ibb.co/PxXT4dj/avatar.png" alt="User" />
+          </div>
         </div>
-        <div class="avatar">
-          <img src="https://i.ibb.co/PxXT4dj/avatar.png" alt="User" />
-        </div>
-        <h1 id="greeting">Good Day</h1>
-        <p class="message">
+        <h1 id="greetingText">Good Day</h1>
+        <p class="welcome-message">
           Welcome to Anchor University. Use the barcode scanner to mark your
           attendance by scanning the barcode at the back of your ID card.
         </p>
+      </div>
 
-        {% if session %}
-        <div class="session-info" data-event-id="{{ event.id|default:'' }}">
-          <h3>
-            Current Academic Session: {{ session.session }} ({{ session.year }})
-          </h3>
+      <!-- Session Info -->
+      {% if session %}
+      <div class="session-info">
+        <h3>
+          Current Academic Session: {{ session.session }} ({{ session.year }})
+        </h3>
 
-          {% if event %}
-          <div class="event-card">
-            <div class="event-header">
-              <h4>{{ event.name }}</h4>
-              <div class="event-time">
-                <span class="badge date-badge">
-                  <i class="fas fa-calendar-alt"></i> {{
-                  event.start_time|date:"M j, Y" }}
-                </span>
-                <span class="badge time-badge">
-                  <i class="fas fa-clock"></i> {{ event.start_time|time:"H:i" }}
-                  - {{ event.end_time|time:"H:i" }}
-                </span>
-              </div>
-            </div>
-
-            {% if event.description %}
-            <div class="description-box">
-              <h5>Description:</h5>
-              <p>{{ event.description }}</p>
-            </div>
-            {% endif %}
-
-            <div class="event-details-grid">
-              <div class="detail-card">
-                <div class="detail-icon">
-                  <i class="fas fa-map-marker-alt"></i>
-                </div>
-                <div class="detail-content">
-                  <h5>Location</h5>
-                  <p>{{ event.location.name }}</p>
-                </div>
-              </div>
-
-              {% if event.location.faculty %}
-              <div class="detail-card">
-                <div class="detail-icon">
-                  <i class="fas fa-university"></i>
-                </div>
-                <div class="detail-content">
-                  <h5>Faculty</h5>
-                  <p>{{ event.location.faculty.name }}</p>
-                </div>
-              </div>
-              {% endif %} {% if event.location.department %}
-              <div class="detail-card">
-                <div class="detail-icon">
-                  <i class="fas fa-building"></i>
-                </div>
-                <div class="detail-content">
-                  <h5>Department</h5>
-                  <p>{{ event.location.department.name }}</p>
-                </div>
-              </div>
-              {% endif %} {% if event.course %}
-              <div class="detail-card">
-                <div class="detail-icon">
-                  <i class="fas fa-book"></i>
-                </div>
-                <div class="detail-content">
-                  <h5>Course</h5>
-                  <p>{{ event.course.name }}</p>
-                  <small class="text-muted">{{ event.course.code }}</small>
-                </div>
-              </div>
-              {% endif %}
+        {% if event %}
+        <div class="event-card">
+          <div class="event-header">
+            <h4>{{ event.name }}</h4>
+            <div class="event-time">
+              <span class="badge">
+                <i class="fas fa-calendar-alt"></i> {{ event.start_time|date:"M
+                j, Y" }}
+              </span>
+              <span class="badge">
+                <i class="fas fa-clock"></i> {{ event.start_time|time:"H:i" }} -
+                {{ event.end_time|time:"H:i" }}
+              </span>
             </div>
           </div>
+
+          {% if event.description %}
+          <div class="description-box">
+            <h5>Description:</h5>
+            <p>{{ event.description }}</p>
+          </div>
+          {% endif %}
+
+          <div class="event-details">
+            <div class="detail-item">
+              <i class="fas fa-map-marker-alt"></i>
+              <strong>Location:</strong> {{ event.location.name }}
+            </div>
+
+            {% if event.location.faculty %}
+            <div class="detail-item">
+              <i class="fas fa-university"></i>
+              <strong>Faculty:</strong> {{ event.location.faculty.name }}
+            </div>
+            {% endif %} {% if event.location.department %}
+            <div class="detail-item">
+              <i class="fas fa-building"></i>
+              <strong>Department:</strong> {{ event.location.department.name }}
+            </div>
+            {% endif %} {% if event.course %}
+            <div class="detail-item">
+              <i class="fas fa-book"></i>
+              <strong>Course:</strong> {{ event.course.name }} ({{
+              event.course.code }})
+            </div>
+            {% endif %}
+          </div>
+        </div>
+        {% else %}
+        <div class="alert alert-info">
+          <i class="fas fa-info-circle"></i> No active events scheduled for this
+          session
+        </div>
+        {% endif %}
+      </div>
+      {% else %}
+      <div class="alert alert-warning">
+        <i class="fas fa-exclamation-triangle"></i> No academic session is
+        currently active
+      </div>
+      {% endif %}
+
+      <!-- Barcode Scanner -->
+      <div class="scanner-section">
+        <div class="scanner-header">
+          <h4><i class="fas fa-barcode"></i> Barcode Scanner</h4>
+        </div>
+
+        <div class="scanner-body">
+          {% if active_event %}
+          <!-- Hidden Scanner Input -->
+          <form id="barcodeForm" style="display: none">
+            {% csrf_token %}
+            <input
+              type="hidden"
+              id="event_id"
+              name="event_id"
+              value="{{ active_event.id }}"
+            />
+            <input type="text" id="barcode_input" name="barcode_id" autofocus />
+          </form>
+
+          <!-- Scanner Display -->
+          <div class="scanner-display">
+            <i class="fas fa-qrcode scanner-icon"></i>
+            <h5>Ready to Scan</h5>
+            <p id="scannerStatus">
+              Place cursor in scanner field and scan barcode
+            </p>
+          </div>
+
+          <!-- Manual Input -->
+          <div class="manual-input">
+            <label
+              ><i class="fas fa-keyboard"></i> Or Enter Barcode Manually:</label
+            >
+            <div class="input-group">
+              <input
+                type="text"
+                id="manual_barcode"
+                placeholder="Enter barcode number"
+              />
+              <button type="button" id="manualScanBtn">
+                <i class="fas fa-check"></i> Submit
+              </button>
+            </div>
+          </div>
+
+          <!-- Loading Spinner -->
+          <div id="loadingSpinner" class="loading" style="display: none">
+            <div class="spinner"></div>
+            <p>Processing scan...</p>
+          </div>
+
+          <!-- Result Display -->
+          <div id="resultDisplay" class="result-card" style="display: none">
+            <i class="fas fa-check-circle fa-3x result-success mb-3"></i>
+            <h4 id="resultTitle" class="result-success">
+              Attendance Recorded!
+            </h4>
+
+            <div class="student-info">
+              <img
+                id="studentPhoto"
+                src="{% static 'images/default-avatar.png' %}"
+                class="student-photo"
+                alt="Student"
+              />
+              <h3 id="studentName">Student Name</h3>
+            </div>
+
+            <div class="student-details">
+              <div class="detail-box">
+                <strong>Barcode:</strong> <span id="studentBarcode">-</span>
+              </div>
+              <div class="detail-box">
+                <strong>Department:</strong> <span id="studentDept">-</span>
+              </div>
+              <div class="detail-box">
+                <strong>Faculty:</strong> <span id="studentFaculty">-</span>
+              </div>
+              <div class="detail-box">
+                <strong>Session:</strong> <span id="studentSession">-</span>
+              </div>
+            </div>
+
+            <div class="time-display-grid">
+              <div class="time-box">
+                <h6><i class="fas fa-sign-in-alt"></i> Time In</h6>
+                <div id="timeIn" class="time-value clock-in">--:--</div>
+              </div>
+              <div class="time-box">
+                <h6><i class="fas fa-sign-out-alt"></i> Time Out</h6>
+                <div id="timeOut" class="time-value clock-out">--:--</div>
+              </div>
+            </div>
+
+            <p id="resultMessage" class="mb-4">
+              Attendance recorded successfully
+            </p>
+
+            <div class="action-buttons">
+              <button class="btn btn-primary" id="nextScanBtn">
+                <i class="fas fa-redo"></i> Scan Next
+              </button>
+              <button class="btn btn-secondary" id="cancelBtn">
+                <i class="fas fa-times"></i> Cancel
+              </button>
+            </div>
+          </div>
+
+          <!-- Error Display -->
+          <div id="errorDisplay" class="result-card" style="display: none">
+            <i class="fas fa-exclamation-triangle fa-3x result-error mb-3"></i>
+            <h4 id="errorTitle" class="result-error">Scan Failed</h4>
+            <p id="errorMessage">Error message here</p>
+            <button class="btn btn-primary" id="retryBtn">
+              <i class="fas fa-redo"></i> Try Again
+            </button>
+          </div>
           {% else %}
-          <div class="no-events alert alert-info">
-            <i class="fas fa-info-circle"></i> No active events scheduled for
-            this session
+          <div class="alert alert-warning text-center">
+            <i class="fas fa-exclamation-triangle fa-2x mb-3"></i>
+            <h4>No Active Event</h4>
+            <p>There is currently no active event to scan for.</p>
+            <p>Please create an event first or wait for an event to start.</p>
+            {% comment %}
+            <a href="{% url 'create' %}" class="btn btn-primary mt-3">
+              <i class="fas fa-plus me-2"></i>Create New Event
+            </a>
+            {% endcomment %}
           </div>
           {% endif %}
         </div>
-        {% else %}
-        <div class="no-session alert alert-warning">
-          <i class="fas fa-exclamation-triangle"></i> No academic session is
-          currently active
+      </div>
+      <!-- Events Display Section -->
+      <section class="events-section">
+        <!-- Current Active Events -->
+        {% if active_events %}
+        <div class="active-events">
+          <h3><i class="fas fa-bell text-success"></i> Active Events Now</h3>
+          {% for event in active_events %}
+          <div class="event-card active">
+            <div class="event-header">
+              <h4>{{ event.name }}</h4>
+              <span class="badge live">LIVE</span>
+            </div>
+            <div class="event-details">
+              <p>
+                <i class="fas fa-map-marker-alt"></i> {{ event.location.name }}
+              </p>
+              <p>
+                <i class="fas fa-clock"></i> {{ event.start_time|time:"H:i" }} -
+                {{ event.end_time|time:"H:i" }}
+              </p>
+              <p>
+                <i class="fas fa-calendar"></i> {{ event.start_time|date:"M d,
+                Y" }}
+              </p>
+            </div>
+            <div class="event-stats">
+              <span>Session: {{ event.session.session }}</span>
+              <span class="time-left">
+                Ends in {{ event.end_time|timeuntil:now }}
+              </span>
+            </div>
+          </div>
+          {% endfor %}
         </div>
         {% endif %}
 
-        <!-- Barcode Scanner Section -->
-        <div class="scanner-container">
-          <h4><i class="fas fa-barcode"></i> Attendance Scanner</h4>
-          <div class="barcode-instructions">
-            <p>Scan the student ID card below:</p>
-            <img
-              src="{% static 'images/barcode-example.png' %}"
-              alt="ID Card Example"
-              class="barcode-image"
-            />
-            <p class="text-muted">OR</p>
-            <p>Enter ID number manually:</p>
-            <input
-              type="text"
-              id="barcode-input"
-              placeholder="Enter student ID number"
-              autofocus
-            />
-          </div>
-        </div>
-
-        <!-- Attendance Result -->
-        <div id="attendance-result" class="text-center" style="display: none">
-          <div class="alert alert-success">
-            <h4><i class="fas fa-check-circle"></i> Attendance Recorded!</h4>
-            <div class="my-3">
-              <img
-                id="student-photo"
-                src=""
-                class="rounded-circle mb-2"
-                width="120"
-              />
-              <h3 id="student-name"></h3>
-              <p class="text-muted">
-                <span id="student-dept"></span> •
-                <span id="student-faculty"></span>
+        <!-- Upcoming Events -->
+        {% if upcoming_events %}
+        <div class="upcoming-events">
+          <h3>
+            <i class="fas fa-calendar-alt text-primary"></i> Upcoming Events
+          </h3>
+          {% for event in upcoming_events %}
+          <div class="event-card upcoming">
+            <div class="event-header">
+              <h5>{{ event.name }}</h5>
+            </div>
+            <div class="event-details">
+              <p>
+                <i class="fas fa-map-marker-alt"></i> {{ event.location.name }}
+              </p>
+              <p>
+                <i class="fas fa-clock"></i> {{ event.start_time|time:"H:i" }}
+              </p>
+              <p>
+                <i class="fas fa-calendar"></i> {{ event.start_time|date:"M d,
+                Y" }}
               </p>
             </div>
+            <div class="event-stats">
+              <span class="starts-in">
+                Starts {{ event.start_time|timeuntil:now }}
+              </span>
+            </div>
           </div>
-          <button id="next-student" class="btn btn-primary">
-            <i class="fas fa-user-plus"></i> Next Student
-          </button>
+          {% endfor %}
         </div>
-      </section>
+        {% endif %}
 
-      <section class="calendar-card">
-        <div class="calendar-header">
-          <h2 id="current-month">Month, Year</h2>
+        <!-- Recent Events -->
+        {% if recent_events %}
+        <div class="recent-events">
+          <h3><i class="fas fa-history text-secondary"></i> Recent Events</h3>
+          <div class="events-table">
+            <table>
+              <thead>
+                <tr>
+                  <th>Event Name</th>
+                  <th>Location</th>
+                  <th>Date & Time</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for event in recent_events %}
+                <tr>
+                  <td>{{ event.name }}</td>
+                  <td>{{ event.location.name }}</td>
+                  <td>{{ event.start_time|date:"M d, Y H:i" }}</td>
+                  <td>
+                    <span class="badge badge-ended">Ended</span>
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
         </div>
-        <table class="calendar">
-          <thead>
-            <tr>
-              <th>S</th>
-              <th>M</th>
-              <th>T</th>
-              <th>W</th>
-              <th>T</th>
-              <th>F</th>
-              <th>S</th>
-            </tr>
-          </thead>
-          <tbody id="calendar-body"></tbody>
-        </table>
-      </section>
-    </main>
+        {% endif %}
 
-    <script src="{% static 'js/script.js' %}"></script>
+        <!-- No Events Message -->
+        {% if not active_events and not upcoming_events and not recent_events %}
+        <div class="no-events">
+          <div class="alert alert-info">
+            <i class="fas fa-info-circle"></i>
+            No events found. {% if user.is_authenticated and user.is_staff %}
+            <a href="{% url 'create' %}">Create a new event</a>
+            {% else %} Check back later for upcoming events. {% endif %}
+          </div>
+        </div>
+        {% endif %}
+      </section>
+    </div>
+
+    <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        // Initialize elements
+        const barcodeInput = document.getElementById("barcode_input");
+        const manualInput = document.getElementById("manual_barcode");
+        const manualBtn = document.getElementById("manualScanBtn");
+        const scannerStatus = document.getElementById("scannerStatus");
+        const eventId = document.getElementById("event_id")?.value;
+
+        // Time display
+        function updateTime() {
+          const now = new Date();
+          const time = now.toLocaleTimeString("en-US", {
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: true,
+          });
+          document.getElementById("timeDisplay").textContent = time;
+
+          // Update greeting based on time
+          const hour = now.getHours();
+          const greeting =
+            hour < 12
+              ? "Good Morning"
+              : hour < 18
+                ? "Good Afternoon"
+                : "Good Evening";
+          document.getElementById("greetingText").textContent = greeting;
+        }
+
+        // Scanner functions
+        function scanBarcode(barcode) {
+          if (!eventId) {
+            showError("No active event found");
+            return;
+          }
+
+          if (!barcode) {
+            showError("Please enter a valid barcode");
+            return;
+          }
+
+          showLoading();
+          scannerStatus.innerHTML =
+            '<i class="fas fa-sync fa-spin"></i> Scanning...';
+
+          fetch("/scan-barcode/", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/x-www-form-urlencoded",
+              "X-CSRFToken": getCSRFToken(),
+            },
+            body: `barcode_id=${encodeURIComponent(barcode)}&event_id=${eventId}`,
+          })
+            .then((response) => response.json())
+            .then((data) => {
+              hideLoading();
+              if (data.success) {
+                showSuccess(data);
+                scannerStatus.innerHTML =
+                  '<i class="fas fa-check-circle text-success"></i> Scan successful!';
+                setTimeout(resetScanner, 1000);
+              } else {
+                showError(data.message);
+                scannerStatus.innerHTML =
+                  '<i class="fas fa-times-circle text-danger"></i> Scan failed';
+              }
+            })
+            .catch((error) => {
+              hideLoading();
+              showError("Network error. Please try again.");
+              scannerStatus.innerHTML =
+                '<i class="fas fa-times-circle text-danger"></i> Network error';
+            });
+        }
+
+        function showSuccess(data) {
+          document.getElementById("studentName").textContent =
+            data.name || "Unknown";
+          document.getElementById("studentBarcode").textContent =
+            data.barcode || "N/A";
+          document.getElementById("studentDept").textContent =
+            data.department || "N/A";
+          document.getElementById("studentFaculty").textContent =
+            data.faculty || "N/A";
+          document.getElementById("studentSession").textContent =
+            data.session || "N/A";
+          document.getElementById("timeIn").textContent =
+            data.time_in || "--:--";
+          document.getElementById("timeOut").textContent =
+            data.time_out || "--:--";
+
+          if (data.action === "clock_in") {
+            document.getElementById("resultTitle").textContent =
+              "Clocked In Successfully!";
+          } else if (data.action === "clock_out") {
+            document.getElementById("resultTitle").textContent =
+              "Clocked Out Successfully!";
+          }
+
+          if (data.profile_pic) {
+            document.getElementById("studentPhoto").src = data.profile_pic;
+          }
+
+          document.getElementById("resultMessage").textContent =
+            data.message || "Attendance recorded";
+          document.getElementById("resultDisplay").style.display = "block";
+          document.getElementById("errorDisplay").style.display = "none";
+        }
+
+        function showError(message) {
+          document.getElementById("errorMessage").textContent = message;
+          document.getElementById("errorDisplay").style.display = "block";
+          document.getElementById("resultDisplay").style.display = "none";
+        }
+
+        function showLoading() {
+          document.getElementById("loadingSpinner").style.display = "block";
+          document.getElementById("resultDisplay").style.display = "none";
+          document.getElementById("errorDisplay").style.display = "none";
+        }
+
+        function hideLoading() {
+          document.getElementById("loadingSpinner").style.display = "none";
+        }
+
+        function resetScanner() {
+          barcodeInput.value = "";
+          manualInput.value = "";
+          document.getElementById("resultDisplay").style.display = "none";
+          document.getElementById("errorDisplay").style.display = "none";
+          scannerStatus.textContent = "Ready to scan next student";
+          barcodeInput.focus();
+        }
+
+        // Event listeners
+        barcodeInput?.addEventListener("keyup", (e) => {
+          if (e.key === "Enter") scanBarcode(e.target.value.trim());
+        });
+
+        manualInput?.addEventListener("keyup", (e) => {
+          if (e.key === "Enter") scanBarcode(e.target.value.trim());
+        });
+
+        manualBtn?.addEventListener("click", () => {
+          scanBarcode(manualInput.value.trim());
+        });
+
+        document
+          .getElementById("nextScanBtn")
+          ?.addEventListener("click", resetScanner);
+        document
+          .getElementById("cancelBtn")
+          ?.addEventListener("click", resetScanner);
+        document
+          .getElementById("retryBtn")
+          ?.addEventListener("click", resetScanner);
+
+        // CSRF Token helper
+        function getCSRFToken() {
+          return (
+            document.querySelector("[name=csrfmiddlewaretoken]")?.value || ""
+          );
+        }
+
+        // Initialize
+        updateTime();
+        setInterval(updateTime, 60000);
+
+        if (barcodeInput) {
+          barcodeInput.focus();
+        }
+      });
+    </script>
   </body>
 </html>
