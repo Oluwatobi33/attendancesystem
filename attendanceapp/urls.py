@@ -19,7 +19,8 @@ urlpatterns = [
     path("otp-page/", views.display_otp_page, name="otp_page"),  # Simple display view
     # path("ict-dashboard/", views.login_request, name="login_request"),
      # Unified login for Staff and ICT
-    path("staff-ict/login/", views.login_request, name="login_request"),
+    # path("staff-ict/login/", views.login_request, name="login_request"),
+    path("login/", views.login_request, name="login_request"),  # OTP login for staff/ICT
     # path("logout/", views.custom_logout, name="logout"),
      # Logout
     path('logout/', views.logout_view, name='logout'),

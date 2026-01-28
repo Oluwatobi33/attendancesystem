@@ -1,3 +1,4 @@
+from functools import wraps
 from multiprocessing import context
 from urllib import request
 from django.shortcuts import render
@@ -379,8 +380,15 @@ def display_otp_page(request):
 
 
 def login_request(request):
+    """OTP login for Staff and ICT"""
+    
+    # If user is already authenticated AND is staff/ICT, redirect to dashboard
     if request.user.is_authenticated:
-        return redirect("dashboard")
+        if is_staff_or_ict(request.user):
+            return redirect('dashboard')
+        else:
+            # If not staff/ICT, logout and show OTP form
+            logout(request)
     
     if request.method == "POST":
         email = request.POST.get("email", "").lower().strip()
@@ -392,49 +400,31 @@ def login_request(request):
         
         try:
             user = User.objects.get(email=email)
-            print(f"\n=== LOGIN REQUEST ===")
-            print(f"User found: {user.username}")
             
             if hasattr(user, "ict_profile"):
                 profile = user.ict_profile
                 role = "ict"
-                print(f"Role: ICT")
             elif hasattr(user, "staff_profile"):
                 profile = user.staff_profile
                 role = "staff"
-                print(f"Role: Staff")
             else:
                 messages.error(request, "No valid account found.")
                 return redirect("login_request")
             
-            print(f"Profile type: {type(profile)}")
-            print(f"Profile methods: {[m for m in dir(profile) if 'otp' in m.lower() or 'generate' in m.lower()]}")
-            
-            # Generate OTP - FIXED THE BUG HERE
+            # Generate OTP
             if hasattr(profile, 'generate_otp'):
                 otp = profile.generate_otp()
-                print(f"Used generate_otp() method")
             elif hasattr(profile, 'generate_otp_code'):
-                otp = profile.generate_otp_code()  # FIXED: was calling generate_otp() instead
-                print(f"Used generate_otp_code() method")
+                otp = profile.generate_otp_code()
             else:
                 messages.error(request, "System error: OTP generation failed.")
                 return redirect("login_request")
-                
-            print(f"Generated OTP for {role}: {otp}")
-            print(f"OTP stored in profile: {profile.otp_code}")
-            print(f"OTP expiry: {profile.otp_code_expiry}")
-
+            
             # Store in session
             request.session['otp_user_id'] = user.id
             request.session['otp_role'] = role
             request.session['otp_email'] = email
             request.session['otp_created'] = timezone.now().isoformat()
-            
-            # Debug session storage
-            print(f"Session stored - user_id: {request.session.get('otp_user_id')}")
-            print(f"Session stored - role: {request.session.get('otp_role')}")
-            print(f"Session stored - email: {request.session.get('otp_email')}")
             
             messages.success(request, f"OTP sent to {email}!")
             return redirect("verify_otp")
@@ -766,10 +756,8 @@ def signin(request):
 
 
 from django.contrib.auth.decorators import login_required, user_passes_test
-
-def is_staff_or_ict(user):
-    """Check if user is staff or ICT member"""
-    return user.is_staff or hasattr(user, 'ict_profile')
+from functools import wraps
+from django.contrib import messages
 
 
 # views.py - Simple version
@@ -784,6 +772,27 @@ def location(request):
         return redirect('location')
     
     return render(request, 'attendance/location.html')
+
+def is_staff_or_ict(user):
+    """Check if user is staff or ICT member"""
+    # IMPORTANT: Make sure you're checking all possibilities
+    if not user or not user.is_authenticated:
+        return False
+    
+    # Check all possible staff/ICT indicators
+    is_staff_flag = user.is_staff
+    has_ict = hasattr(user, 'ict_profile')
+    has_staff = hasattr(user, 'staff_profile')
+    
+    print(f"\n=== DEBUG is_staff_or_ict ===")
+    print(f"User: {user.username}")
+    print(f"is_staff: {is_staff_flag}")
+    print(f"has_ict_profile: {has_ict}")
+    print(f"has_staff_profile: {has_staff}")
+    print(f"Result: {is_staff_flag or has_ict or has_staff}")
+    print("=== END DEBUG ===\n")
+    
+    return is_staff_flag or has_ict or has_staff
 
 
 @login_required
@@ -925,27 +934,74 @@ def verify_otp(request):
 
 from django.views.decorators.http import require_POST
 
+from django.contrib.auth.decorators import login_required, user_passes_test
+def staff_ict_required(view_func):
+    """Custom decorator that redirects to OTP login"""
+    @wraps(view_func)
+    def wrapper(request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            messages.info(request, "Please login to continue")
+            return redirect('login_request')
+        
+        # Check if user is staff or ICT
+        is_authorized = (request.user.is_staff or 
+                         hasattr(request.user, 'ict_profile') or 
+                         hasattr(request.user, 'staff_profile'))
+        
+        if not is_authorized:
+            messages.error(request, "Only staff and ICT members can access this page")
+            return redirect('dashboard')
+        
+        return view_func(request, *args, **kwargs)
+    return wrapper
 
-def is_staff_or_ict(user):
-    """Check if user is staff or ICT member"""
-    return user.is_staff or hasattr(user, 'ict_profile')
+
+
+def create(request):
+    # Manual authentication check
+    if not request.user.is_authenticated:
+        return redirect('login_request')
+    
+    # Manual staff/ICT check
+    if not is_staff_or_ict(request.user):
+        messages.error(request, "Only staff and ICT members can create events")
+        return redirect('dashboard')
+    # Check for active session
+    active_session = Session.objects.filter(status="active").first()
+    
+    # Get default times
+    now = timezone.now()
+    default_start = (now + timezone.timedelta(hours=1)).replace(minute=0, second=0, microsecond=0)
+    default_end = default_start + timezone.timedelta(hours=2)
+    
+    context = {
+        'locations': Location.objects.all(),
+        'active_session': active_session,
+        'default_start': default_start.strftime("%Y-%m-%dT%H:%M"),
+        'default_end': default_end.strftime("%Y-%m-%dT%H:%M"),
+        'user_role': "Staff" if hasattr(request.user, 'staff_profile') else "ICT" if hasattr(request.user, 'ict_profile') else None
+    }
+    
+    return render(request, "attendance/create.html", context)
 
 @login_required
 @user_passes_test(is_staff_or_ict, login_url='login_request')
 def create_event(request):
     """Process the create event form (POST only)"""
-    if request.method != "POST":
-        # If someone tries to GET this URL, redirect to create form
-        return redirect('create')
     
-    # Check if user is authorized
-    if not is_staff_or_ict(request.user):
-        messages.error(request, "Only staff and ICT members can create events")
-        return redirect('index')
+    print(f"\n=== CREATE_EVENT VIEW START ===")
+    print(f"Method: {request.method}")
+    print(f"User: {request.user.username}")
+    print(f"POST data: {dict(request.POST)}")
+    
+    if request.method != "POST":
+        print("Not POST method, redirecting to create form")
+        return redirect('create')
     
     # Check for active session
     active_session = Session.objects.filter(status="active").first()
     if not active_session:
+        print("No active session found")
         messages.error(request, "No active academic session. Cannot create event.")
         return redirect('create')
     
@@ -956,6 +1012,13 @@ def create_event(request):
         location_id = request.POST.get("location")
         start_time_str = request.POST.get("start_time")
         end_time_str = request.POST.get("end_time")
+        
+        print(f"Form data received:")
+        print(f"  Name: {name}")
+        print(f"  Description: {description}")
+        print(f"  Location ID: {location_id}")
+        print(f"  Start time: {start_time_str}")
+        print(f"  End time: {end_time_str}")
         
         # Validate required fields
         validation_errors = []
@@ -970,14 +1033,14 @@ def create_event(request):
             validation_errors.append("End Time")
         
         if validation_errors:
-            messages.error(
-                request, 
-                f"Missing required fields: {', '.join(validation_errors)}"
-            )
+            error_msg = f"Missing required fields: {', '.join(validation_errors)}"
+            print(f"Validation errors: {error_msg}")
+            messages.error(request, error_msg)
             return redirect('create')
         
         # Convert string times to datetime objects
         try:
+            # FIXED DATE FORMAT
             start_time = timezone.make_aware(
                 datetime.strptime(start_time_str, "%Y-%m-%dT%H:%M")
             )
@@ -985,13 +1048,21 @@ def create_event(request):
                 datetime.strptime(end_time_str, "%Y-%m-%dT%H:%M")
             )
             
+            print(f"Parsed times:")
+            print(f"  Start: {start_time}")
+            print(f"  End: {end_time}")
+            
             # Validate times
             now = timezone.now()
+            print(f"Current time: {now}")
+            
             if start_time < now:
+                print("Start time is in the past")
                 messages.error(request, "Start time cannot be in the past")
                 return redirect('create')
             
             if end_time <= start_time:
+                print("End time is not after start time")
                 messages.error(request, "End time must be after start time")
                 return redirect('create')
             
@@ -1005,6 +1076,7 @@ def create_event(request):
             ).exists()
             
             if overlapping_events:
+                print("Overlapping event found")
                 messages.error(
                     request, 
                     "An event already exists at this location during the selected time"
@@ -1012,10 +1084,17 @@ def create_event(request):
                 return redirect('create')
             
         except ValueError as e:
+            print(f"Date parse error: {e}")
             messages.error(request, f"Invalid date/time format: {str(e)}")
             return redirect('create')
         
         # Create the event
+        print(f"Creating event with:")
+        print(f"  Name: {name}")
+        print(f"  Location: {location_id}")
+        print(f"  Session: {active_session.id}")
+        print(f"  Creator: {request.user.id}")
+        
         event = AttendanceEvent.objects.create(
             name=name,
             description=description,
@@ -1027,15 +1106,20 @@ def create_event(request):
             is_active=True,
         )
         
+        print(f"Event created successfully! ID: {event.id}")
         messages.success(request, f"Event '{event.name}' created successfully!")
         
         # Redirect to index page
+        print("Redirecting to index")
         return redirect('index')
         
     except Exception as e:
+        print(f"Exception: {e}")
+        import traceback
+        traceback.print_exc()
         messages.error(request, f"Error creating event: {str(e)}")
         return redirect('create')
-
+    
 
 @require_POST
 @login_required
