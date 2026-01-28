@@ -4,7 +4,8 @@ from django.contrib.auth import views as auth_views
 from .views import CustomPasswordResetView
 
 urlpatterns = [
-    path("create/", views.create_event, name="create"),
+    path("create/", views.create, name="create"),
+    path("create-event/", views.create_event, name="create_event"),  # POST - process form
     path("", views.index, name="index"),
     path("dashboard", views.dashboard, name="dashboard"),
     path("register/", views.RegisterUser, name="register"),

@@ -174,7 +174,56 @@
 </form>
 
     </div>
-
+    <script>
+document.addEventListener('DOMContentLoaded', function() {
+    const form = document.querySelector('form');
+    console.log("Form action:", form.action);
+    console.log("Form method:", form.method);
+    
+    // Also display it on the page for debugging
+    const debugDiv = document.createElement('div');
+    debugDiv.innerHTML = `
+        <div style="background: #f0f0f0; padding: 10px; margin: 10px 0; border-radius: 5px;">
+            <strong>Debug:</strong> Form will submit to: ${form.action} using ${form.method} method
+        </div>
+    `;
+    form.parentNode.insertBefore(debugDiv, form);
+    
+    if (!form) {
+        console.error("Form not found!");
+        return;
+    }
+    
+    console.log("Form found:", form.action);
+    
+    form.addEventListener('submit', function(e) {
+        console.log("Form submitting...");
+        console.log("Method:", form.method);
+        console.log("Action:", form.action);
+        
+        // Check if all required fields are filled
+        const eventName = document.getElementById('event_name').value;
+        const location = document.getElementById('location').value;
+        const startTime = document.getElementById('start_time').value;
+        const endTime = document.getElementById('end_time').value;
+        
+        console.log("Event name:", eventName);
+        console.log("Location:", location);
+        console.log("Start time:", startTime);
+        console.log("End time:", endTime);
+        
+        if (!eventName || !location || !startTime || !endTime) {
+            console.error("Missing required fields!");
+            e.preventDefault();  // Stop form submission
+            alert("Please fill all required fields");
+            return false;
+        }
+        
+        console.log("Form validation passed, submitting...");
+        return true;
+    });
+});
+</script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

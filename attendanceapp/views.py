@@ -98,7 +98,10 @@ class CustomPasswordResetView(PasswordResetView):
 def index(request):
     # Get active session
     active_session = Session.objects.filter(status="active").first()
-
+    
+    # Get current time
+    now = timezone.now()
+    
     # Get active event (either from session or query)
     event = None
     if "recently_created_event" in request.session:
@@ -114,13 +117,52 @@ def index(request):
             .select_related("session", "location")
             .first()
         )
-
+    
+    # Get events for display sections
+    active_events = []
+    upcoming_events = []
+    recent_events = []
+    
+    if active_session:
+        # Active events happening now
+        active_events = AttendanceEvent.objects.filter(
+            session=active_session,
+            is_active=True,
+            start_time__lte=now,
+            end_time__gte=now
+        ).select_related('session', 'location').order_by('start_time')
+        
+        # Upcoming events for today
+        today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        today_end = now.replace(hour=23, minute=59, second=59, microsecond=999999)
+        
+        upcoming_events = AttendanceEvent.objects.filter(
+            session=active_session,
+            is_active=True,
+            start_time__gt=now,
+            start_time__lte=today_end
+        ).select_related('session', 'location').order_by('start_time')[:5]
+        
+        # Recent events (past 7 days)
+        week_ago = now - timezone.timedelta(days=7)
+        recent_events = AttendanceEvent.objects.filter(
+            session=active_session,
+            is_active=True,
+            end_time__gte=week_ago,
+            end_time__lt=now
+        ).select_related('session', 'location').order_by('-end_time')[:10]
+    
     context = {
         "session": active_session,
         "event": event,
+        "active_event": event,  # For scanner compatibility
+        "active_events": active_events,
+        "upcoming_events": upcoming_events,
+        "recent_events": recent_events,
+        "now": now,
     }
+    
     return render(request, "index.html", context)
-
 
 
 def signup(request):
@@ -956,18 +998,27 @@ def staff_ict_required(view_func):
     return wrapper
 
 
-
+@login_required
+@user_passes_test(is_staff_or_ict, login_url='login_request')
 def create(request):
-    # Manual authentication check
-    if not request.user.is_authenticated:
-        return redirect('login_request')
+    """Display the create event form (GET only)"""
     
-    # Manual staff/ICT check
-    if not is_staff_or_ict(request.user):
-        messages.error(request, "Only staff and ICT members can create events")
-        return redirect('dashboard')
+    if request.method == "POST":
+        # This should not happen! Form should submit to create_event
+        print("ERROR: POST request received in create (GET) view!")
+        messages.error(request, "Form submission error. Please try again.")
+        return redirect('create')
+
+    """Display the create event form (GET request)"""
+    print(f"\n=== CREATE FORM VIEW ===")
+    print(f"User: {request.user.username}")
+    
     # Check for active session
     active_session = Session.objects.filter(status="active").first()
+    if not active_session:
+        print("No active session")
+        messages.error(request, "No active academic session. Cannot create event.")
+        return redirect('dashboard')
     
     # Get default times
     now = timezone.now()
@@ -982,149 +1033,148 @@ def create(request):
         'user_role': "Staff" if hasattr(request.user, 'staff_profile') else "ICT" if hasattr(request.user, 'ict_profile') else None
     }
     
+    print(f"Rendering template with {context['locations'].count()} locations")
     return render(request, "attendance/create.html", context)
+
+
 
 @login_required
 @user_passes_test(is_staff_or_ict, login_url='login_request')
 def create_event(request):
     """Process the create event form (POST only)"""
     
-    print(f"\n=== CREATE_EVENT VIEW START ===")
+    print(f"\n=== CREATE_EVENT VIEW ===")
     print(f"Method: {request.method}")
     print(f"User: {request.user.username}")
     print(f"POST data: {dict(request.POST)}")
     
     if request.method != "POST":
-        print("Not POST method, redirecting to create form")
+        messages.error(request, "Invalid request method")
         return redirect('create')
     
     # Check for active session
     active_session = Session.objects.filter(status="active").first()
     if not active_session:
-        print("No active session found")
+        print("ERROR: No active session")
         messages.error(request, "No active academic session. Cannot create event.")
         return redirect('create')
     
+    print(f"Active session: {active_session.id} - {active_session.session}")
+    
+    # Get form data
+    name = request.POST.get("event_name", "").strip()
+    description = request.POST.get("description", "").strip()
+    location_id = request.POST.get("location")
+    start_time_str = request.POST.get("start_time")
+    end_time_str = request.POST.get("end_time")
+    
+    print(f"Parsed data:")
+    print(f"  Name: {name}")
+    print(f"  Description: {description}")
+    print(f"  Location ID: {location_id}")
+    print(f"  Start time string: {start_time_str}")
+    print(f"  End time string: {end_time_str}")
+    
+    # Validate required fields
+    if not name:
+        messages.error(request, "Event name is required")
+        return redirect('create')
+    if not location_id:
+        messages.error(request, "Location is required")
+        return redirect('create')
+    if not start_time_str:
+        messages.error(request, "Start time is required")
+        return redirect('create')
+    if not end_time_str:
+        messages.error(request, "End time is required")
+        return redirect('create')
+    
     try:
-        # Get form data
-        name = request.POST.get("event_name", "").strip()
-        description = request.POST.get("description", "").strip()
-        location_id = request.POST.get("location")
-        start_time_str = request.POST.get("start_time")
-        end_time_str = request.POST.get("end_time")
+        # Parse datetime - FIXED FORMAT
+        print("Parsing datetime...")
+        start_time = timezone.make_aware(
+            datetime.strptime(start_time_str, "%Y-%m-%dT%H:%M")
+        )
+        end_time = timezone.make_aware(
+            datetime.strptime(end_time_str, "%Y-%m-%dT%H:%M")
+        )
         
-        print(f"Form data received:")
-        print(f"  Name: {name}")
-        print(f"  Description: {description}")
-        print(f"  Location ID: {location_id}")
-        print(f"  Start time: {start_time_str}")
-        print(f"  End time: {end_time_str}")
+        print(f"Parsed times:")
+        print(f"  Start: {start_time}")
+        print(f"  End: {end_time}")
         
-        # Validate required fields
-        validation_errors = []
+        # Validate times
+        now = timezone.now()
+        print(f"Current time: {now}")
         
-        if not name:
-            validation_errors.append("Event Name")
-        if not location_id:
-            validation_errors.append("Location")
-        if not start_time_str:
-            validation_errors.append("Start Time")
-        if not end_time_str:
-            validation_errors.append("End Time")
-        
-        if validation_errors:
-            error_msg = f"Missing required fields: {', '.join(validation_errors)}"
-            print(f"Validation errors: {error_msg}")
-            messages.error(request, error_msg)
+        if start_time < now:
+            print("ERROR: Start time in past")
+            messages.error(request, "Start time cannot be in the past")
             return redirect('create')
         
-        # Convert string times to datetime objects
+        if end_time <= start_time:
+            print("ERROR: End time not after start")
+            messages.error(request, "End time must be after start time")
+            return redirect('create')
+        
+        # Check location exists
         try:
-            # FIXED DATE FORMAT
-            start_time = timezone.make_aware(
-                datetime.strptime(start_time_str, "%Y-%m-%dT%H:%M")
-            )
-            end_time = timezone.make_aware(
-                datetime.strptime(end_time_str, "%Y-%m-%dT%H:%M")
-            )
-            
-            print(f"Parsed times:")
-            print(f"  Start: {start_time}")
-            print(f"  End: {end_time}")
-            
-            # Validate times
-            now = timezone.now()
-            print(f"Current time: {now}")
-            
-            if start_time < now:
-                print("Start time is in the past")
-                messages.error(request, "Start time cannot be in the past")
-                return redirect('create')
-            
-            if end_time <= start_time:
-                print("End time is not after start time")
-                messages.error(request, "End time must be after start time")
-                return redirect('create')
-            
-            # Check if event overlaps with existing events
-            overlapping_events = AttendanceEvent.objects.filter(
-                session=active_session,
-                location_id=location_id,
-                is_active=True,
-                start_time__lt=end_time,
-                end_time__gt=start_time
-            ).exists()
-            
-            if overlapping_events:
-                print("Overlapping event found")
-                messages.error(
-                    request, 
-                    "An event already exists at this location during the selected time"
-                )
-                return redirect('create')
-            
-        except ValueError as e:
-            print(f"Date parse error: {e}")
-            messages.error(request, f"Invalid date/time format: {str(e)}")
+            location = Location.objects.get(id=location_id)
+            print(f"Location found: {location.name}")
+        except Location.DoesNotExist:
+            print(f"ERROR: Location {location_id} not found")
+            messages.error(request, f"Location with ID {location_id} does not exist")
             return redirect('create')
         
         # Create the event
-        print(f"Creating event with:")
-        print(f"  Name: {name}")
-        print(f"  Location: {location_id}")
-        print(f"  Session: {active_session.id}")
-        print(f"  Creator: {request.user.id}")
-        
-        event = AttendanceEvent.objects.create(
-            name=name,
-            description=description,
-            location_id=location_id,
-            session=active_session,
-            creator_user=request.user,
-            start_time=start_time,
-            end_time=end_time,
-            is_active=True,
-        )
-        
-        print(f"Event created successfully! ID: {event.id}")
-        messages.success(request, f"Event '{event.name}' created successfully!")
-        
-        # Redirect to index page
-        print("Redirecting to index")
-        return redirect('index')
-        
+        print("Creating event...")
+        try:
+            event = AttendanceEvent.objects.create(
+                name=name,
+                description=description,
+                location_id=location_id,
+                session=active_session,
+                creator_user=request.user,
+                start_time=start_time,
+                end_time=end_time,
+                is_active=True,
+            )
+             # Store event ID in session for index page
+            request.session['recently_created_event'] = event.id
+            print(f"SUCCESS: Event created with ID: {event.id}")
+            print(f"Event details: {event.name} at {event.location.name}")
+            
+            messages.success(request, f"Event '{event.name}' created successfully!")
+            return redirect('index')
+            
+        except Exception as e:
+            print(f"ERROR creating event object: {str(e)}")
+            import traceback
+            traceback.print_exc()
+            messages.error(request, f"Database error: {str(e)}")
+            return redirect('create')
+            
+    except ValueError as e:
+        print(f"ERROR parsing datetime: {str(e)}")
+        messages.error(request, f"Invalid date/time format. Please use format: YYYY-MM-DDTHH:MM")
+        return redirect('create')
     except Exception as e:
-        print(f"Exception: {e}")
+        print(f"ERROR: {str(e)}")
         import traceback
         traceback.print_exc()
-        messages.error(request, f"Error creating event: {str(e)}")
+        messages.error(request, f"Unexpected error: {str(e)}")
         return redirect('create')
-    
+
 
 @require_POST
 @login_required
 def scan_barcode(request):
-    """Scan barcode for attendance"""
+    """
+    Scan barcode and record attendance
+    - Student can only have ONE attendance per event
+    - Checks if session is active
+    - Returns student info for display
+    """
     barcode_id = request.POST.get('barcode_id', '').strip()
     event_id = request.POST.get('event_id')
     
@@ -1139,29 +1189,13 @@ def scan_barcode(request):
         })
     
     if not event_id:
-        # Try to get the current active event
-        try:
-            now = timezone.now()
-            active_event = AttendanceEvent.objects.filter(
-                is_active=True,
-                start_time__lte=now,
-                end_time__gte=now
-            ).first()
-            
-            if active_event:
-                event_id = active_event.id
-            else:
-                return JsonResponse({
-                    'success': False,
-                    'message': 'No active event found'
-                })
-        except Exception as e:
-            return JsonResponse({
-                'success': False,
-                'message': f'Error finding event: {str(e)}'
-            })
+        return JsonResponse({
+            'success': False,
+            'message': 'Event ID is required'
+        })
+    
     try:
-        # Find person by barcode_id
+        # Find student by barcode
         person = People.objects.select_related(
             'user', 'faculty', 'department', 'session'
         ).filter(
@@ -1172,8 +1206,150 @@ def scan_barcode(request):
         if not person:
             return JsonResponse({
                 'success': False,
-                'message': f'No active student found with barcode: {barcode_id}'
+                'message': f'Student not found with barcode: {barcode_id}'
             })
+        
+        print(f"Student found: {person.firstname} {person.lastname}")
+        
+        # Get the event
+        event = AttendanceEvent.objects.select_related(
+            'session', 'location'
+        ).get(id=event_id, is_active=True)
+        
+        print(f"Event found: {event.name} (Session: {event.session.session})")
+        
+        # Check if session is active
+        if not event.session.is_active:
+            return JsonResponse({
+                'success': False,
+                'message': 'Academic session is not active'
+            })
+        
+        # Check event time
+        now = timezone.now()
+        if now < event.start_time:
+            return JsonResponse({
+                'success': False,
+                'message': f'Event starts at {event.start_time.strftime("%H:%M")}'
+            })
+        
+        if now > event.end_time:
+            return JsonResponse({
+                'success': False,
+                'message': 'Event has ended'
+            })
+        
+        # Check if student already attended this event
+        existing_attendance = AttendanceRecord.objects.filter(
+            event=event,
+            user=person.user
+        ).first()
+        
+        if existing_attendance:
+            return JsonResponse({
+                'success': False,
+                'message': f'{person.firstname} already attended this event',
+                'already_attended': True,
+                'name': f'{person.firstname} {person.lastname}',
+                'barcode': person.barcode_id,
+                'department': person.department.name if person.department else 'N/A',
+                'faculty': person.faculty.name if person.faculty else 'N/A',
+                'session': person.session.session if person.session else 'N/A',
+                'time_in': existing_attendance.time_in.strftime('%H:%M:%S'),
+                'time_out': existing_attendance.time_out.strftime('%H:%M:%S') if existing_attendance.time_out else 'N/A'
+            })
+        
+        # Record attendance (only once per event)
+        attendance_record = AttendanceRecord.objects.create(
+            event=event,
+            user=person.user,
+            barcode_id=barcode_id,
+            time_in=now
+        )
+        
+        print(f"Attendance recorded for {person.firstname} at {now}")
+        
+        # Return student info for display
+        return JsonResponse({
+            'success': True,
+            'message': f'{person.firstname} attendance recorded successfully!',
+            'student_id': person.id,
+            'name': f'{person.firstname} {person.lastname}',
+            'barcode': person.barcode_id,
+            'matric_number': person.matric_number if hasattr(person, 'matric_number') else 'N/A',
+            'id_no': person.id_no if hasattr(person, 'id_no') else 'N/A',
+            'department': person.department.name if person.department else 'N/A',
+            'faculty': person.faculty.name if person.faculty else 'N/A',
+            'session': person.session.session if person.session else 'N/A',
+            'profile_pic': request.build_absolute_uri(person.profile_pic.url) if person.profile_pic else '',
+            'time_in': attendance_record.time_in.strftime('%H:%M:%S'),
+            'time_recorded': now.strftime('%H:%M:%S'),
+            'event_name': event.name,
+            'event_location': event.location.name
+        })
+        
+    except AttendanceEvent.DoesNotExist:
+        return JsonResponse({
+            'success': False,
+            'message': 'Event not found or inactive'
+        })
+    except Session.DoesNotExist:
+        return JsonResponse({
+            'success': False,
+            'message': 'Academic session not found'
+        })
+    except Exception as e:
+        print(f"Scan error: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return JsonResponse({
+            'success': False,
+            'message': f'System error: {str(e)}'
+        })
+
+
+@require_POST
+@login_required
+def record_attendance(request):
+    """
+    Unified attendance recording endpoint
+    Supports both barcode scanning and manual entry
+    """
+    try:
+        # Get all possible identifiers
+        barcode_id = request.POST.get('barcode_id', '').strip()
+        user_id = request.POST.get('user_id')
+        id_no = request.POST.get('id_no')
+        event_id = request.POST.get('event_id')
+        
+        print(f"\n=== ATTENDANCE RECORDING ===")
+        print(f"Barcode: {barcode_id}")
+        print(f"User ID: {user_id}")
+        print(f"ID No: {id_no}")
+        print(f"Event ID: {event_id}")
+        
+        # Validate we have at least one identifier
+        if not any([barcode_id, user_id, id_no]):
+            return JsonResponse({
+                'success': False,
+                'message': 'Please provide barcode, user ID, or student ID'
+            })
+        
+        if not event_id:
+            # Auto-detect active event
+            now = timezone.now()
+            active_event = AttendanceEvent.objects.filter(
+                is_active=True,
+                start_time__lte=now,
+                end_time__gte=now
+            ).first()
+            
+            if not active_event:
+                return JsonResponse({
+                    'success': False,
+                    'message': 'No active event found'
+                })
+            event_id = active_event.id
         
         # Get the event
         event = AttendanceEvent.objects.get(id=event_id, is_active=True)
@@ -1192,6 +1368,37 @@ def scan_barcode(request):
                 'message': 'Event has ended'
             })
         
+        # Find person by available identifiers
+        person = None
+        
+        if barcode_id:
+            person = People.objects.filter(
+                barcode_id=barcode_id,
+                is_active=True
+            ).first()
+        
+        if not person and id_no:
+            person = People.objects.filter(
+                id_no=id_no,
+                is_active=True
+            ).first()
+        
+        if not person and user_id:
+            try:
+                user = User.objects.get(id=user_id)
+                person = People.objects.filter(
+                    user=user,
+                    is_active=True
+                ).first()
+            except User.DoesNotExist:
+                pass
+        
+        if not person:
+            return JsonResponse({
+                'success': False,
+                'message': 'Student not found'
+            })
+        
         # Check existing attendance
         existing_record = AttendanceRecord.objects.filter(
             event=event,
@@ -1204,111 +1411,72 @@ def scan_barcode(request):
                 existing_record.time_out = now
                 existing_record.save()
                 
-                return JsonResponse({
-                    'success': True,
-                    'action': 'clock_out',
-                    'message': f'{person.firstname} clocked out at {now.strftime("%H:%M:%S")}',
-                    'name': f'{person.firstname} {person.lastname}',
-                    'barcode': person.barcode_id,
-                    'department': person.department.name if person.department else 'N/A',
-                    'faculty': person.faculty.name if person.faculty else 'N/A',
-                    'session': person.session.session if person.session else 'N/A',
-                    'profile_pic': request.build_absolute_uri(person.profile_pic.url) if person.profile_pic else '',
-                    'time_in': existing_record.time_in.strftime('%H:%M:%S'),
-                    'time_out': existing_record.time_out.strftime('%H:%M:%S')
-                })
+                action = 'clock_out'
+                message = f'{person.firstname} clocked out'
             else:
                 return JsonResponse({
                     'success': False,
                     'message': 'Already attended this event',
-                    'already_attended': True,
-                    'name': f'{person.firstname} {person.lastname}',
-                    'barcode': person.barcode_id,
-                    'department': person.department.name if person.department else 'N/A',
-                    'faculty': person.faculty.name if person.faculty else 'N/A',
-                    'time_in': existing_record.time_in.strftime('%H:%M:%S'),
-                    'time_out': existing_record.time_out.strftime('%H:%M:%S')
+                    'already_attended': True
                 })
         else:
             # Clock in
-            record = AttendanceRecord.objects.create(
+            existing_record = AttendanceRecord.objects.create(
                 event=event,
                 user=person.user,
-                barcode_id=barcode_id,
+                barcode_id=barcode_id or person.barcode_id,
+                id_no=id_no or person.id_no,
                 time_in=now
             )
-            
-            return JsonResponse({
-                'success': True,
-                'action': 'clock_in',
-                'message': f'{person.firstname} clocked in at {now.strftime("%H:%M:%S")}',
-                'name': f'{person.firstname} {person.lastname}',
-                'barcode': person.barcode_id,
-                'department': person.department.name if person.department else 'N/A',
-                'faculty': person.faculty.name if person.faculty else 'N/A',
-                'session': person.session.session if person.session else 'N/A',
-                'profile_pic': request.build_absolute_uri(person.profile_pic.url) if person.profile_pic else '',
-                'time_in': record.time_in.strftime('%H:%M:%S'),
-                'time_out': None
-            })
-            
+            action = 'clock_in'
+            message = f'{person.firstname} clocked in'
+        
+        return JsonResponse({
+            'success': True,
+            'action': action,
+            'message': message,
+            'name': f'{person.firstname} {person.lastname}',
+            'barcode': person.barcode_id,
+            'id_no': person.id_no,
+            'department': person.department.name if person.department else 'N/A',
+            'faculty': person.faculty.name if person.faculty else 'N/A',
+            'session': person.session.session if person.session else 'N/A',
+            'profile_pic': request.build_absolute_uri(person.profile_pic.url) if person.profile_pic else '',
+            'time_in': existing_record.time_in.strftime('%H:%M:%S'),
+            'time_out': existing_record.time_out.strftime('%H:%M:%S') if existing_record.time_out else None
+        })
+        
     except AttendanceEvent.DoesNotExist:
         return JsonResponse({
             'success': False,
-            'message': 'Event not found or inactive'
+            'message': 'Event not found'
         })
     except Exception as e:
-        print(f"Scan error: {str(e)}")
+        print(f"Attendance error: {str(e)}")
+        import traceback
+        traceback.print_exc()
         return JsonResponse({
             'success': False,
             'message': f'Error: {str(e)}'
         })
 
 
- 
+# Keep scan_barcode as a simplified wrapper for barcode scanning only
+
+    """Simple wrapper for barcode scanning"""
+    barcode_id = request.POST.get('barcode_id', '').strip()
+    event_id = request.POST.get('event_id')
     
-@login_required
-@require_POST
-def record_attendance(request):
-    try:
-        event_id = request.POST.get("event_id")
-        user_id = request.POST.get("user_id")
-        id_no = request.POST.get("id_no")
-        barcode_id = request.POST.get("barcode_id", "")
-
-        # Validate required fields
-        if not all([event_id, user_id, id_no]):
-            return JsonResponse(
-                {"success": False, "message": "Missing required fields"}
-            )
-
-        # Get related objects
-        event = AttendanceEvent.objects.get(id=event_id)
-        user = User.objects.get(id=user_id)
-        person = People.objects.get(id_no=id_no)
-
-        # Create or update attendance record
-        record, created = AttendanceRecord.objects.get_or_create(
-            event=event,
-            user=user,
-            defaults={
-                "time_in": timezone.now(),
-                "id_no": id_no,
-                "barcode_id": barcode_id,
-            },
-        )
-
-        if not created:
-            record.time_out = timezone.now()
-            record.save()
-
-        return JsonResponse({"success": True})
-
-    except AttendanceEvent.DoesNotExist:
-        return JsonResponse({"success": False, "message": "Event not found"})
-    except User.DoesNotExist:
-        return JsonResponse({"success": False, "message": "User not found"})
-    except People.DoesNotExist:
-        return JsonResponse({"success": False, "message": "Student record not found"})
-    except Exception as e:
-        return JsonResponse({"success": False, "message": str(e)})
+    if not barcode_id:
+        return JsonResponse({
+            'success': False,
+            'message': 'Please scan a barcode'
+        })
+    
+    # Use the unified record_attendance function
+    request.POST = request.POST.copy()
+    request.POST['barcode_id'] = barcode_id
+    if event_id:
+        request.POST['event_id'] = event_id
+    
+    return record_attendance(request)
