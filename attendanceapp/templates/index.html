@@ -642,58 +642,86 @@
             }
             
             // Scan barcode
-            function scanBarcode(barcode) {
-                if (!eventId) {
-                    showError('No active event found');
-                    return;
-                }
-                
-                if (!barcode) {
-                    showError('Please enter a barcode');
-                    return;
-                }
-                
-                // Show loading
-                loadingSpinner.style.display = 'block';
-                scanResult.style.display = 'none';
-                scannerStatus.innerHTML = '<i class="fas fa-sync fa-spin"></i> Scanning...';
-                
-                // Send scan request
-                fetch('/scan-barcode/', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/x-www-form-urlencoded',
-                        'X-CSRFToken': getCSRFToken(),
-                    },
-                    body: `barcode_id=${encodeURIComponent(barcode)}&event_id=${eventId}`
-                })
-                .then(response => response.json())
-                .then(data => {
-                    loadingSpinner.style.display = 'none';
-                    
-                    if (data.success) {
-                        // Show success
-                        showScanResult(data);
-                        scannerStatus.innerHTML = '<i class="fas fa-check-circle" style="color: #38a169;"></i> Scan successful!';
-                        
-                        // Auto-reload page after 1 second for fresh data
-                        setTimeout(() => {
-                            location.reload();
-                        }, 1000);
-                        
-                    } else {
-                        // Show error
-                        showError(data.message);
-                        scannerStatus.innerHTML = '<i class="fas fa-times-circle" style="color: #e53e3e;"></i> Scan failed';
-                    }
-                })
-                .catch(error => {
-                    loadingSpinner.style.display = 'none';
-                    showError('Network error. Please try again.');
-                    scannerStatus.innerHTML = '<i class="fas fa-times-circle" style="color: #e53e3e;"></i> Network error';
-                });
+            // In your scanBarcode function
+function scanBarcode(barcode) {
+    if (!barcode) {
+        showError('Please enter a valid barcode');
+        return;
+    }
+    
+    showLoading();
+    scannerStatus.innerHTML = '<i class="fas fa-sync fa-spin"></i> Scanning...';
+    
+    // Only send barcode, no event_id needed
+    fetch('/scan-barcode/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'X-CSRFToken': getCSRFToken(),
+        },
+        body: `barcode_id=${encodeURIComponent(barcode)}`  // Only barcode, no event_id
+    })
+    .then(response => response.json())
+    .then(data => {
+        hideLoading();
+        
+        if (data.success) {
+            // Show success and display student info
+            displayStudentInfo(data);
+            scannerStatus.innerHTML = '<i class="fas fa-check-circle" style="color: #38a169;"></i> Attendance recorded!';
+            
+            // Update event info if returned
+            if (data.event_name) {
+                updateEventDisplay(data);
             }
             
+            // Auto-clear and focus for next scan
+            setTimeout(() => {
+                resetScanner();
+                // Refresh page after 2 seconds to show updated attendance list
+                setTimeout(() => {
+                    location.reload();
+                }, 2000);
+            }, 1500);
+            
+        } else {
+            // Show error
+            if (data.already_attended) {
+                // Show student info even if already attended
+                displayStudentInfo(data);
+                scannerStatus.innerHTML = '<i class="fas fa-info-circle" style="color: #d69e2e;"></i> Already attended';
+            } else {
+                showError(data.message);
+                scannerStatus.innerHTML = '<i class="fas fa-times-circle" style="color: #e53e3e;"></i> ' + data.message;
+            }
+        }
+    })
+    .catch(error => {
+        hideLoading();
+        showError('Network error. Please try again.');
+        scannerStatus.innerHTML = '<i class="fas fa-times-circle" style="color: #e53e3e;"></i> Network error';
+    });
+}
+
+// Function to update event display with returned event info
+function updateEventDisplay(data) {
+    // Update any event display elements on the page
+    const eventNameElement = document.getElementById('currentEventName');
+    const eventTimeElement = document.getElementById('currentEventTime');
+    const eventLocationElement = document.getElementById('currentEventLocation');
+    
+    if (eventNameElement && data.event_name) {
+        eventNameElement.textContent = data.event_name;
+    }
+    
+    if (eventTimeElement && data.event_time) {
+        eventTimeElement.textContent = data.event_time;
+    }
+    
+    if (eventLocationElement && data.event_location) {
+        eventLocationElement.textContent = data.event_location;
+    }
+}
             // Show scan result
             function showScanResult(data) {
                 document.getElementById('studentName').textContent = data.name || 'Unknown';
