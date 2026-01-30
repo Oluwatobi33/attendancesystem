@@ -442,143 +442,118 @@
                 Welcome to Anchor University. Scan barcode to mark attendance.
             </p>
         </div>
-
-        <!-- Session Info -->
-        {% if session %}
-        <div class="session-card">
-            <h3 class="session-title">
-                <i class="fas fa-calendar-alt"></i>
-                Session: {{ session.session }} ({{ session.year }})
-            </h3>
-            
-            {% if event %}
-            <div class="current-event">
-                <div class="event-header">
-                    <h4>{{ event.name }}</h4>
-                    <div class="event-badges">
-                        <span class="badge">
-                            <i class="fas fa-clock"></i> {{ event.start_time|time:"H:i" }}-{{ event.end_time|time:"H:i" }}
-                        </span>
-                        <span class="badge">
-                            <i class="fas fa-calendar"></i> {{ event.start_time|date:"M d" }}
-                        </span>
-                    </div>
-                </div>
-                
-                <div class="event-details">
-                    <div class="detail">
-                        <i class="fas fa-map-marker-alt"></i> {{ event.location.name }}
-                    </div>
-                    {% if event.course %}
-                    <div class="detail">
-                        <i class="fas fa-book"></i> {{ event.course.code }}
-                    </div>
-                    {% endif %}
-                </div>
-                
-                {% if event.description %}
-                <p style="margin-top: 15px; font-size: 0.9rem; opacity: 0.9;">
-                    {{ event.description|truncatechars:100 }}
-                </p>
-                {% endif %}
+<!-- Session Info -->
+{% if session %}
+<div class="session-info">
+    <h3>
+        <i class="fas fa-calendar-alt"></i>
+        Current Academic Session: {{ session.session }} ({{ session.year }})
+    </h3>
+    
+    {% if event %}
+    <!-- Show active event -->
+    <div class="current-event">
+        <div class="event-header">
+            <h4>{{ event.name }}</h4>
+            <div class="event-time">
+                <span class="badge">
+                    <i class="fas fa-clock"></i> 
+                    {{ event.start_time|time:"H:i" }} - {{ event.end_time|time:"H:i" }}
+                </span>
+                <span class="badge">
+                    <i class="fas fa-calendar"></i> 
+                    {{ event.start_time|date:"M d, Y" }}
+                </span>
             </div>
-            {% else %}
-            <div class="alert alert-info">
-                <i class="fas fa-info-circle"></i>
-                No active events for this session
-            </div>
-            {% endif %}
         </div>
+        
+        <div class="event-details">
+            <div class="detail">
+                <i class="fas fa-map-marker-alt"></i> {{ event.location.name }}
+            </div>
+        </div>
+        
+        {% if event.description %}
+        <p class="event-description">
+            {{ event.description|truncatechars:100 }}
+        </p>
+        {% endif %}
+    </div>
+    {% else %}
+    <!-- No active event but session is active -->
+    <div class="alert alert-info">
+        <i class="fas fa-info-circle"></i>
+        No active event scheduled for this session
+    </div>
+    {% endif %}
+</div>
+{% else %}
+<!-- No active session -->
+<div class="alert alert-warning">
+    <i class="fas fa-exclamation-triangle"></i>
+    No academic session is currently active. Please contact administrator.
+</div>
+{% endif %}
+
+<!-- Barcode Scanner -->
+<div class="scanner-section">
+    <div class="scanner-header">
+        <h4><i class="fas fa-barcode"></i> Barcode Scanner</h4>
+    </div>
+    <div class="scanner-body">
+        {% if event %}
+        <!-- Scanner is available -->
+        <form id="barcodeForm" style="display: none">
+            {% csrf_token %}
+            <input type="text" id="barcode_input" name="barcode_id" autofocus>
+        </form>
+        
+        <div class="scanner-area">
+            <i class="fas fa-qrcode scanner-icon"></i>
+            <h5>Ready to Scan</h5>
+            <p class="scanner-status" id="scannerStatus">
+                Scan student barcode to record attendance
+            </p>
+            <p style="color: #718096; font-size: 0.9rem; margin-top: 10px;">
+                Event: <strong>{{ event.name }}</strong> | 
+                Session: <strong>{{ session.session }}</strong>
+            </p>
+        </div>
+        
+        <!-- Manual Input -->
+        <div class="input-group">
+            <input type="text" 
+                   id="manual_barcode" 
+                   placeholder="Enter barcode number">
+            <button class="btn btn-primary" id="manualScanBtn">
+                <i class="fas fa-check"></i> Submit
+            </button>
+        </div>
+        
+        <!-- Loading -->
+        <div class="loading" id="loadingSpinner" style="display: none">
+            <div class="spinner"></div>
+            <p>Processing scan...</p>
+        </div>
+        
+        <!-- Scan Result -->
+        <div class="scan-result" id="scanResult" style="display: none">
+            <!-- Will be populated by JavaScript -->
+        </div>
+        
         {% else %}
+        <!-- Scanner not available -->
         <div class="alert alert-warning">
             <i class="fas fa-exclamation-triangle"></i>
-            No academic session is currently active
+            {% if session %}
+            No active event to scan for in {{ session.session }} session
+            {% else %}
+            No active academic session
+            {% endif %}
         </div>
         {% endif %}
-
-        <!-- Barcode Scanner -->
-        <div class="scanner-card">
-            <div class="scanner-header">
-                <h4><i class="fas fa-barcode"></i> Barcode Scanner</h4>
-            </div>
-            
-            <div class="scanner-body">
-                {% if event %}
-                <!-- Hidden Form -->
-                <form id="barcodeForm" style="display: none;">
-                    {% csrf_token %}
-                    <input type="hidden" id="event_id" value="{{ event.id }}">
-                    <input type="text" id="barcode_input" autofocus>
-                </form>
-                
-                <!-- Scanner Area -->
-                <div class="scanner-area">
-                    <i class="fas fa-qrcode scanner-icon"></i>
-                    <h5>Ready to Scan</h5>
-                    <p class="scanner-status" id="scannerStatus">
-                        Scan barcode or enter manually below
-                    </p>
-                </div>
-                
-                <!-- Manual Input -->
-                <div class="input-group">
-                    <input type="text" 
-                           id="manual_barcode" 
-                           placeholder="Enter barcode number">
-                    <button class="btn btn-primary" id="manualScanBtn">
-                        <i class="fas fa-check"></i> Submit
-                    </button>
-                </div>
-                
-                <!-- Loading -->
-                <div class="loading" id="loadingSpinner">
-                    <div class="spinner"></div>
-                    <p>Processing scan...</p>
-                </div>
-                
-                <!-- Quick Scan Result -->
-                <div class="scan-result" id="scanResult">
-                    <div class="result-header">
-                        <img id="studentPhoto" 
-                             src="{% static 'images/default-avatar.png' %}" 
-                             class="student-avatar" 
-                             alt="Student">
-                        <div class="student-info">
-                            <div class="student-name" id="studentName">Student Name</div>
-                            <div class="student-details">
-                                <span id="studentBarcode">Barcode: -</span> • 
-                                <span id="studentDept">Dept: -</span>
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <div class="time-stamps">
-                        <div class="time-box">
-                            <div class="time-label">Time In</div>
-                            <div class="time-value time-in" id="timeIn">--:--</div>
-                        </div>
-                        <div class="time-box">
-                            <div class="time-label">Time Out</div>
-                            <div class="time-value time-out" id="timeOut">--:--</div>
-                        </div>
-                    </div>
-                    
-                    <div class="alert alert-success" style="margin-top: 15px; display: none;" id="successAlert">
-                        <i class="fas fa-check-circle"></i>
-                        <span id="successMessage">Attendance recorded</span>
-                    </div>
-                </div>
-                
-                {% else %}
-                <div class="alert alert-warning">
-                    <i class="fas fa-exclamation-triangle"></i>
-                    No active event to scan for
-                </div>
-                {% endif %}
-            </div>
-        </div>
-
-        <!-- Quick Stats -->
+    </div>
+    <!-- Quick Stats -->
         <div class="stats-grid">
             <div class="stat-card">
                 <div class="stat-icon" style="color: var(--primary);">
@@ -612,227 +587,265 @@
                 <div class="stat-label">Rate</div>
             </div>
         </div>
-    </div>
-
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            // Elements
-            const barcodeInput = document.getElementById('barcode_input');
-            const manualInput = document.getElementById('manual_barcode');
-            const manualBtn = document.getElementById('manualScanBtn');
-            const scannerStatus = document.getElementById('scannerStatus');
-            const eventId = document.getElementById('event_id')?.value;
-            const scanResult = document.getElementById('scanResult');
-            const loadingSpinner = document.getElementById('loadingSpinner');
-            
-            // Update time and greeting
-            function updateTime() {
-                const now = new Date();
-                const time = now.toLocaleTimeString('en-US', { 
-                    hour: '2-digit', 
-                    minute: '2-digit',
-                    hour12: true 
-                });
-                document.getElementById('timeDisplay').textContent = time;
-                
-                const hour = now.getHours();
-                const greeting = hour < 12 ? 'Good Morning' : 
-                                hour < 18 ? 'Good Afternoon' : 'Good Evening';
-                document.getElementById('greetingText').textContent = greeting;
-            }
-            
-            // Scan barcode
-            // In your scanBarcode function
-function scanBarcode(barcode) {
-    if (!barcode) {
-        showError('Please enter a valid barcode');
-        return;
+</div>
+  <script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Initialize elements
+    const barcodeInput = document.getElementById('barcode_input');
+    const manualInput = document.getElementById('manual_barcode');
+    const manualBtn = document.getElementById('manualScanBtn');
+    const scannerStatus = document.getElementById('scannerStatus');
+    const loadingSpinner = document.getElementById('loadingSpinner');
+    const scanResult = document.getElementById('scanResult');
+    
+    // Time display
+    function updateTime() {
+        const now = new Date();
+        const time = now.toLocaleTimeString('en-US', { 
+            hour: '2-digit', 
+            minute: '2-digit',
+            hour12: true 
+        });
+        const timeDisplay = document.getElementById('timeDisplay');
+        if (timeDisplay) {
+            timeDisplay.textContent = time;
+        }
+        
+        // Update greeting based on time
+        const hour = now.getHours();
+        const greeting = hour < 12 ? 'Good Morning' : 
+                        hour < 18 ? 'Good Afternoon' : 'Good Evening';
+        const greetingText = document.getElementById('greetingText');
+        if (greetingText) {
+            greetingText.textContent = greeting;
+        }
     }
     
-    showLoading();
-    scannerStatus.innerHTML = '<i class="fas fa-sync fa-spin"></i> Scanning...';
+    // Loading functions
+    function showLoading() {
+        if (loadingSpinner) {
+            loadingSpinner.style.display = 'block';
+        }
+        if (scanResult) {
+            scanResult.style.display = 'none';
+        }
+    }
     
-    // Only send barcode, no event_id needed
-    fetch('/scan-barcode/', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-            'X-CSRFToken': getCSRFToken(),
-        },
-        body: `barcode_id=${encodeURIComponent(barcode)}`  // Only barcode, no event_id
-    })
-    .then(response => response.json())
-    .then(data => {
-        hideLoading();
-        
-        if (data.success) {
-            // Show success and display student info
-            displayStudentInfo(data);
-            scannerStatus.innerHTML = '<i class="fas fa-check-circle" style="color: #38a169;"></i> Attendance recorded!';
+    function hideLoading() {
+        if (loadingSpinner) {
+            loadingSpinner.style.display = 'none';
+        }
+    }
+    
+    // Error display
+    function showError(message) {
+        if (scannerStatus) {
+            scannerStatus.innerHTML = `<span style="color: #e53e3e;">${message}</span>`;
             
-            // Update event info if returned
-            if (data.event_name) {
-                updateEventDisplay(data);
-            }
-            
-            // Auto-clear and focus for next scan
+            // Auto-clear error after 3 seconds
             setTimeout(() => {
-                resetScanner();
-                // Refresh page after 2 seconds to show updated attendance list
-                setTimeout(() => {
-                    location.reload();
-                }, 2000);
-            }, 1500);
+                scannerStatus.innerHTML = 'Scan student barcode to record attendance';
+            }, 3000);
+        }
+    }
+    
+    // Scan barcode function
+    function scanBarcode(barcode) {
+        if (!barcode) {
+            showError('Please enter a valid barcode');
+            return;
+        }
+        
+        showLoading();
+        if (scannerStatus) {
+            scannerStatus.innerHTML = '<i class="fas fa-sync fa-spin"></i> Scanning...';
+        }
+        
+        // Send scan request
+        fetch('/scan-barcode/', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded',
+                'X-CSRFToken': getCSRFToken(),
+            },
+            body: `barcode_id=${encodeURIComponent(barcode)}`
+        })
+        .then(response => response.json())
+        .then(data => {
+            hideLoading();
             
-        } else {
-            // Show error
-            if (data.already_attended) {
-                // Show student info even if already attended
+            if (data.success) {
+                // Show success
                 displayStudentInfo(data);
-                scannerStatus.innerHTML = '<i class="fas fa-info-circle" style="color: #d69e2e;"></i> Already attended';
+                if (scannerStatus) {
+                    scannerStatus.innerHTML = '<i class="fas fa-check-circle" style="color: #38a169;"></i> Attendance recorded!';
+                }
+                
+                // Auto-clear and focus for next scan
+                setTimeout(() => {
+                    resetScanner();
+                    // Refresh page after 2 seconds to show updated attendance list
+                    setTimeout(() => {
+                        location.reload();
+                    }, 2000);
+                }, 1500);
+                
             } else {
-                showError(data.message);
-                scannerStatus.innerHTML = '<i class="fas fa-times-circle" style="color: #e53e3e;"></i> ' + data.message;
+                // Show error
+                if (data.already_attended) {
+                    // Show student info even if already attended
+                    displayStudentInfo(data);
+                    if (scannerStatus) {
+                        scannerStatus.innerHTML = '<i class="fas fa-info-circle" style="color: #d69e2e;"></i> Already attended';
+                    }
+                } else {
+                    showError(data.message);
+                    if (scannerStatus) {
+                        scannerStatus.innerHTML = '<i class="fas fa-times-circle" style="color: #e53e3e;"></i> ' + data.message;
+                    }
+                }
+            }
+        })
+        .catch(error => {
+            hideLoading();
+            showError('Network error. Please try again.');
+            if (scannerStatus) {
+                scannerStatus.innerHTML = '<i class="fas fa-times-circle" style="color: #e53e3e;"></i> Network error';
+            }
+        });
+    }
+    
+    // Display student information
+    function displayStudentInfo(data) {
+        if (!scanResult) return;
+        
+        // Create student info HTML
+        scanResult.innerHTML = `
+            <div class="result-header">
+                <img src="${data.profile_pic || '/static/images/default-avatar.png'}" 
+                     class="student-avatar" 
+                     alt="${data.name}">
+                <div class="student-info">
+                    <div class="student-name">${data.name}</div>
+                    <div class="student-details">
+                        <span><i class="fas fa-id-badge"></i> ${data.barcode}</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="time-stamps">
+                <div class="time-box">
+                    <div class="time-label">Time In</div>
+                    <div class="time-value time-in">${data.time_in || '--:--'}</div>
+                </div>
+            </div>
+            
+            <div class="student-details-grid">
+                <div class="detail-item">
+                    <i class="fas fa-building"></i>
+                    <span>${data.department || 'N/A'}</span>
+                </div>
+                <div class="detail-item">
+                    <i class="fas fa-university"></i>
+                    <span>${data.faculty || 'N/A'}</span>
+                </div>
+                <div class="detail-item">
+                    <i class="fas fa-graduation-cap"></i>
+                    <span>${data.session || 'N/A'}</span>
+                </div>
+            </div>
+            
+            <div class="alert alert-success" style="margin-top: 15px;">
+                <i class="fas fa-check-circle"></i>
+                <span>${data.message || 'Attendance recorded successfully!'}</span>
+            </div>
+            
+            ${data.event_name ? `
+            <div class="event-info" style="margin-top: 10px; padding: 10px; background: #f0f7ff; border-radius: 8px;">
+                <i class="fas fa-calendar-alt"></i>
+                <strong>${data.event_name}</strong> at ${data.event_location}
+            </div>
+            ` : ''}
+        `;
+        
+        // Show the result
+        scanResult.style.display = 'block';
+        
+        // Scroll to show the result
+        scanResult.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    
+    // Reset scanner
+    function resetScanner() {
+        if (barcodeInput) barcodeInput.value = '';
+        if (manualInput) manualInput.value = '';
+        if (scanResult) scanResult.style.display = 'none';
+        if (scannerStatus) scannerStatus.textContent = 'Ready to scan next student';
+        if (barcodeInput) barcodeInput.focus();
+    }
+    
+    // CSRF Token helper
+    function getCSRFToken() {
+        const name = 'csrftoken';
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
             }
         }
-    })
-    .catch(error => {
-        hideLoading();
-        showError('Network error. Please try again.');
-        scannerStatus.innerHTML = '<i class="fas fa-times-circle" style="color: #e53e3e;"></i> Network error';
-    });
-}
-
-// Function to update event display with returned event info
-function updateEventDisplay(data) {
-    // Update any event display elements on the page
-    const eventNameElement = document.getElementById('currentEventName');
-    const eventTimeElement = document.getElementById('currentEventTime');
-    const eventLocationElement = document.getElementById('currentEventLocation');
-    
-    if (eventNameElement && data.event_name) {
-        eventNameElement.textContent = data.event_name;
+        return cookieValue;
     }
     
-    if (eventTimeElement && data.event_time) {
-        eventTimeElement.textContent = data.event_time;
-    }
-    
-    if (eventLocationElement && data.event_location) {
-        eventLocationElement.textContent = data.event_location;
-    }
-}
-            // Show scan result
-            function showScanResult(data) {
-                document.getElementById('studentName').textContent = data.name || 'Unknown';
-                document.getElementById('studentBarcode').textContent = 'Barcode: ' + (data.barcode || 'N/A');
-                document.getElementById('studentDept').textContent = 'Dept: ' + (data.department || 'N/A');
-                document.getElementById('timeIn').textContent = data.time_in || '--:--';
-                document.getElementById('timeOut').textContent = data.time_out || '--:--';
-                
-                // Update success message
-                const successAlert = document.getElementById('successAlert');
-                const successMessage = document.getElementById('successMessage');
-                
-                if (data.action === 'clock_in') {
-                    successMessage.textContent = 'Clocked in successfully!';
-                } else if (data.action === 'clock_out') {
-                    successMessage.textContent = 'Clocked out successfully!';
-                } else {
-                    successMessage.textContent = data.message || 'Attendance recorded';
-                }
-                
-                successAlert.style.display = 'flex';
-                
-                // Show result
-                scanResult.style.display = 'block';
-                
-                // Update profile picture if available
-                if (data.profile_pic) {
-                    document.getElementById('studentPhoto').src = data.profile_pic;
-                }
-            }
-            
-            // Show error
-            function showError(message) {
-                scannerStatus.innerHTML = `<span style="color: #e53e3e;">${message}</span>`;
-                
-                // Auto-clear error after 3 seconds
-                setTimeout(() => {
-                    scannerStatus.innerHTML = 'Scan barcode or enter manually below';
-                }, 3000);
-            }
-            
-            // Event listeners
-            barcodeInput?.addEventListener('keyup', (e) => {
-                if (e.key === 'Enter') {
-                    const barcode = e.target.value.trim();
-                    if (barcode) {
-                        scanBarcode(barcode);
-                        e.target.value = '';
-                    }
-                }
-            });
-            
-            manualInput?.addEventListener('keyup', (e) => {
-                if (e.key === 'Enter') {
-                    const barcode = e.target.value.trim();
-                    if (barcode) {
-                        scanBarcode(barcode);
-                        e.target.value = '';
-                    }
-                }
-            });
-            
-            manualBtn?.addEventListener('click', () => {
-                const barcode = manualInput.value.trim();
+    // Event listeners
+    if (barcodeInput) {
+        barcodeInput.addEventListener('keyup', (e) => {
+            if (e.key === 'Enter') {
+                const barcode = e.target.value.trim();
                 if (barcode) {
                     scanBarcode(barcode);
-                    manualInput.value = '';
+                    e.target.value = '';
                 }
-            });
-            
-            // CSRF Token helper
-            function getCSRFToken() {
-                const name = 'csrftoken';
-                let cookieValue = null;
-                if (document.cookie && document.cookie !== '') {
-                    const cookies = document.cookie.split(';');
-                    for (let i = 0; i < cookies.length; i++) {
-                        const cookie = cookies[i].trim();
-                        if (cookie.substring(0, name.length + 1) === (name + '=')) {
-                            cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
-                            break;
-                        }
-                    }
-                }
-                return cookieValue;
             }
-            
-            // Load stats (you can implement this with actual data)
-            function loadStats() {
-                // This is placeholder - implement with actual API calls
-                document.getElementById('totalStudents').textContent = '24';
-                document.getElementById('presentToday').textContent = '18';
-                document.getElementById('pendingToday').textContent = '6';
-                document.getElementById('attendanceRate').textContent = '75%';
-            }
-            
-            // Initialize
-            updateTime();
-            setInterval(updateTime, 60000);
-            loadStats();
-            
-            // Auto-focus on scanner input
-            if (barcodeInput) {
-                barcodeInput.focus();
-            }
-            
-            // Auto-refresh page every 30 seconds for live updates
-            setInterval(() => {
-                location.reload();
-            }, 30000); // 30 seconds
         });
-    </script>
+    }
+    
+    if (manualInput) {
+        manualInput.addEventListener('keyup', (e) => {
+            if (e.key === 'Enter') {
+                const barcode = e.target.value.trim();
+                if (barcode) {
+                    scanBarcode(barcode);
+                    e.target.value = '';
+                }
+            }
+        });
+    }
+    
+    if (manualBtn) {
+        manualBtn.addEventListener('click', () => {
+            const barcode = manualInput ? manualInput.value.trim() : '';
+            if (barcode) {
+                scanBarcode(barcode);
+                if (manualInput) manualInput.value = '';
+            }
+        });
+    }
+    
+    // Initialize
+    updateTime();
+    setInterval(updateTime, 60000);
+    
+    // Auto-focus on scanner input
+    if (barcodeInput) {
+        barcodeInput.focus();
+    }
+});
+</script>
+    </div>
 </body>
 </html>
