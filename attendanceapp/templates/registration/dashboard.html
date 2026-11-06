@@ -1,661 +1,503 @@
+{% load static %}
 <!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Admin Dashboard</title>
-    <!-- Bootstrap 5 CSS -->
-    <link
-      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
-      rel="stylesheet"
-    />
-    <!-- Font Awesome -->
-    <link
-      rel="stylesheet"
-      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
-    />
-    <!-- Chart.js -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <style>
-      :root {
-        --sidebar-width: 250px;
-        --sidebar-collapsed-width: 80px;
-        --transition-time: 0.3s;
-      }
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Dashboard</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --sidebar-width: 250px;
+      --sidebar-collapsed-width: 80px;
+      --transition-time: 0.3s;
+    }
+    body { overflow-x: hidden; background-color: #f8f9fa; }
+    #sidebar {
+      width: var(--sidebar-width);
+      height: 100vh;
+      position: fixed;
+      background: #343a40;
+      color: white;
+      transition: all var(--transition-time);
+      z-index: 1000;
+      overflow-y: auto;
+    }
+    #sidebar.collapsed { width: var(--sidebar-collapsed-width); }
+    #sidebar.collapsed .sidebar-text { display: none; }
+    #sidebar.collapsed .nav-link { text-align: center; }
+    #sidebar.collapsed .nav-link i { margin-right: 0; }
+    .sidebar-header { padding: 20px; background: #2c3136; }
+    .nav-link {
+      color: rgba(255, 255, 255, 0.8);
+      border-radius: 5px;
+      margin: 5px 10px;
+    }
+    .nav-link:hover, .nav-link.active { background: #007bff; color: white; }
+    .nav-link i { margin-right: 10px; }
+    #content {
+      margin-left: var(--sidebar-width);
+      transition: all var(--transition-time);
+      padding: 20px;
+      min-height: 100vh;
+    }
+    #sidebar.collapsed + #content { margin-left: var(--sidebar-collapsed-width); }
+    .card {
+      border-radius: 10px;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+      margin-bottom: 20px;
+      border: none;
+    }
+    .card-header { background-color: white; border-bottom: 1px solid rgba(0,0,0,0.1); font-weight: 600; }
+    .stat-card { border-left: 4px solid; }
+    .stat-card.primary { border-left-color: #007bff; }
+    .stat-card.success { border-left-color: #28a745; }
+    .stat-card.warning { border-left-color: #ffc107; }
+    .stat-card.danger { border-left-color: #dc3545; }
+    .table th a { text-decoration: none; color: #212529; }
+    .table th a:hover { color: #0d6efd; }
+    @media (max-width: 768px) {
+      #sidebar { width: var(--sidebar-collapsed-width); }
+      #sidebar .sidebar-text { display: none; }
+      #sidebar .nav-link { text-align: center; }
+      #sidebar .nav-link i { margin-right: 0; }
+      #content { margin-left: var(--sidebar-collapsed-width); }
+      #sidebar.collapsed { width: 0; overflow: hidden; }
+      #sidebar.collapsed + #content { margin-left: 0; }
+    }
+  </style>
+</head>
+<body>
 
-      body {
-        overflow-x: hidden;
-        background-color: #f8f9fa;
-      }
+<!-- ============ SIDEBAR ============ -->
+<div id="sidebar">
+  <div class="sidebar-header d-flex justify-content-between align-items-center">
+    <span class="sidebar-text">Admin Panel</span>
+    <button id="sidebarCollapse" class="btn btn-sm btn-outline-light">
+      <i class="fas fa-bars"></i>
+    </button>
+  </div>
+  <ul class="nav flex-column">
+    <li class="nav-item">
+      <a class="nav-link active" href="{% url 'dashboard' %}">
+        <i class="fas fa-tachometer-alt"></i>
+        <span class="sidebar-text">Dashboard</span>
+      </a>
+    </li>
+    <li class="nav-item">
+      {% comment %} <a class="nav-link" href="{% url 'people_list' %}">
+        <i class="fas fa-users"></i>
+        <span class="sidebar-text">People</span>
+      </a> {% endcomment %}
+    </li>
+    <li class="nav-item">
+      <a class="nav-link" href="{% url 'create' %}">
+        <i class="fas fa-plus-circle"></i>
+        <span class="sidebar-text">Create Event</span>
+      </a>
+    </li>
+    <li class="nav-item">
+      {% comment %} <a class="nav-link" href="{% url 'attendance_history' %}">
+        <i class="fas fa-history"></i>
+        <span class="sidebar-text">History</span>
+      </a> {% endcomment %}
+    </li>
+    <li class="nav-item">
+      <a class="nav-link" href="{% url 'logout' %}">
+        <i class="fas fa-sign-out-alt"></i>
+        <span class="sidebar-text">Logout</span>
+      </a>
+    </li>
+  </ul>
+</div>
 
-      /* Sidebar Styles */
-      #sidebar {
-        width: var(--sidebar-width);
-        height: 100vh;
-        position: fixed;
-        background: #343a40;
-        color: white;
-        transition: all var(--transition-time);
-        z-index: 1000;
-      }
+<!-- ============ MAIN CONTENT ============ -->
+<div id="content">
 
-      #sidebar.collapsed {
-        width: var(--sidebar-collapsed-width);
-      }
-
-      #sidebar.collapsed .sidebar-text {
-        display: none;
-      }
-
-      #sidebar.collapsed .nav-link {
-        text-align: center;
-      }
-
-      #sidebar.collapsed .nav-link i {
-        margin-right: 0;
-      }
-
-      .sidebar-header {
-        padding: 20px;
-        background: #2c3136;
-      }
-
-      .nav-link {
-        color: rgba(255, 255, 255, 0.8);
-        border-radius: 5px;
-        margin: 5px 10px;
-      }
-
-      .nav-link:hover,
-      .nav-link.active {
-        background: #007bff;
-        color: white;
-      }
-
-      .nav-link i {
-        margin-right: 10px;
-      }
-
-      /* Main Content */
-      #content {
-        margin-left: var(--sidebar-width);
-        transition: all var(--transition-time);
-        padding: 20px;
-        min-height: 100vh;
-      }
-
-      #sidebar.collapsed + #content {
-        margin-left: var(--sidebar-collapsed-width);
-      }
-
-      /* Cards */
-      .card {
-        border-radius: 10px;
-        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-        margin-bottom: 20px;
-        border: none;
-      }
-
-      .card-header {
-        background-color: white;
-        border-bottom: 1px solid rgba(0, 0, 0, 0.1);
-        font-weight: 600;
-      }
-
-      .stat-card {
-        border-left: 4px solid;
-      }
-
-      .stat-card.primary {
-        border-left-color: #007bff;
-      }
-
-      .stat-card.success {
-        border-left-color: #28a745;
-      }
-
-      .stat-card.warning {
-        border-left-color: #ffc107;
-      }
-
-      .stat-card.danger {
-        border-left-color: #dc3545;
-      }
-
-      /* Responsive adjustments */
-      @media (max-width: 768px) {
-        #sidebar {
-          width: var(--sidebar-collapsed-width);
-        }
-
-        #sidebar .sidebar-text {
-          display: none;
-        }
-
-        #sidebar .nav-link {
-          text-align: center;
-        }
-
-        #sidebar .nav-link i {
-          margin-right: 0;
-        }
-
-        #content {
-          margin-left: var(--sidebar-collapsed-width);
-        }
-
-        #sidebar.collapsed {
-          width: 0;
-          overflow: hidden;
-        }
-
-        #sidebar.collapsed + #content {
-          margin-left: 0;
-        }
-      }
-    </style>
-  </head>
-  <body>
-    <!-- Sidebar -->
-    <div id="sidebar">
-      <div
-        class="sidebar-header d-flex justify-content-between align-items-center"
-      >
-        <span class="sidebar-text">Admin Panel</span>
-        <button id="sidebarCollapse" class="btn btn-sm btn-outline-light">
-          <i class="fas fa-bars"></i>
-        </button>
-      </div>
-      <ul class="nav flex-column">
-        <li class="nav-item">
-          <a class="nav-link active" href="#">
-            <i class="fas fa-tachometer-alt"></i>
-            <span class="sidebar-text">Dashboard</span>
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link" href="#">
-            <i class="fas fa-users"></i>
-            <span class="sidebar-text">
-              <h4>Welcome, {{ full_name }} ({{ role }})</h4></span
-            >
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link" href="#">
-            <i class="fas fa-chart-line"></i>
-            <span class="sidebar-text">People</span>
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link" href="#">
-            <i class="fas fa-shopping-cart"></i>
-            <span class="sidebar-text">Attendance</span>
-          </a>
-        </li>
-        {% comment %} <li class="nav-item">
-          <a class="nav-link" href="#">
-            <i class="fas fa-cog"></i>
-            <span class="sidebar-text">Location</span>
-          </a>
-        </li> {% endcomment %}
-        <li class="nav-item">
-          <a class="nav-link" href="#">
-            <i class="fas fa-cog"></i>
-            <span class="sidebar-text">Absent</span>
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link" href="{% url 'create' %}">
-            <i class="fas fa-cog"></i>
-            <span class="sidebar-text">Create Event</span>
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link" href="{% url 'logout' %}">
-            <i class="fas fa-cog"></i>
-            <span class="sidebar-text">logout</span>
-          </a>
-        </li>
-      </ul>
+  <!-- Top bar -->
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+      <h4 class="mb-0">Dashboard Overview</h4>
+      <small class="text-muted">
+        Welcome, {{ request.user.get_full_name|default:request.user.username }}
+        {% if session %} • Session: {{ session.session }}{% endif %}
+        {% if event %} • Event: {{ event.name }}{% endif %}
+      </small>
     </div>
-    {% url 'register' %}">
-    <!-- Main Content -->
-    <div id="content">
-      <!-- Top Navigation -->
-      <div class="d-flex justify-content-between align-items-center mb-4">
-        <h4>Dashboard Overview</h4>
-        <div class="d-flex">
-          <div class="input-group me-2" style="width: 250px">
-            <input type="text" class="form-control" placeholder="Search..." />
-            <button class="btn btn-outline-secondary" type="button">
-              <i class="fas fa-search"></i>
-            </button>
-          </div>
-          <button class="btn btn-primary">
-            <i class="fas fa-bell"></i>
-            <span class="badge bg-danger ms-1">3</span>
-          </button>
-        </div>
-      </div>
-      <!-- Stats Cards -->
-      <div class="row">
-        <div class="col-md-3">
-          <div class="card stat-card primary">
-            <div class="card-body">
-              <div class="d-flex justify-content-between">
-                <div>
-                  <h6 class="text-muted">Position</h6>
-                  <h3>{{ position }}</h3>
-                </div>
-                <div class="align-self-center">
-                  <i class="fas fa-user-tie fa-2x text-primary"></i>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+    <div class="d-flex gap-2">
+      {% comment %} <a href="{% url 'people_list' %}" class="btn btn-sm btn-outline-primary">
+        <i class="fas fa-users me-1"></i>Manage People
+      </a> {% endcomment %}
+      <a href="{% url 'create' %}" class="btn btn-sm btn-primary">
+        <i class="fas fa-plus me-1"></i>New Event
+      </a>
+    </div>
+  </div>
 
-        <div class="col-md-3">
-          <div class="card stat-card success">
-            <div class="card-body">
-              <div class="d-flex justify-content-between">
-                <div>
-                  <h6 class="text-muted">Gender</h6>
-                  <h3>{{ gender }}</h3>
-                </div>
-                <div class="align-self-center">
-                  <i class="fas fa-venus-mars fa-2x text-success"></i>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {% if role == 'Staff' %}
-        <div class="col-md-3">
-          <div class="card stat-card warning">
-            <div class="card-body">
-              <div class="d-flex justify-content-between">
-                <div>
-                  <h6 class="text-muted">Department</h6>
-                  <h3>{{ department }}</h3>
-                </div>
-                <div class="align-self-center">
-                  <i class="fas fa-building fa-2x text-warning"></i>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="col-md-3">
-          <div class="card stat-card info">
-            <div class="card-body">
-              <div class="d-flex justify-content-between">
-                <div>
-                  <h6 class="text-muted">Colleagues</h6>
-                  <h3>{{ stats.total_colleagues }}</h3>
-                </div>
-                <div class="align-self-center">
-                  <i class="fas fa-users fa-2x text-info"></i>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-        {% else %}
-        <div class="col-md-3">
-          <div class="card stat-card danger">
-            <div class="card-body">
-              <div class="d-flex justify-content-between">
-                <div>
-                  <h6 class="text-muted">Staff Members</h6>
-                  <h3>{{ stats.total_staff }}</h3>
-                </div>
-                <div class="align-self-center">
-                  <i class="fas fa-users fa-2x text-danger"></i>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="col-md-3">
-          <div class="card stat-card secondary">
-            <div class="card-body">
-              <div class="d-flex justify-content-between">
-                <div>
-                  <h6 class="text-muted">ICT Team</h6>
-                  <h3>{{ stats.total_ict }}</h3>
-                </div>
-                <div class="align-self-center">
-                  <i class="fas fa-laptop-code fa-2x text-secondary"></i>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-        {% endif %}
-      </div>
-
-      <!-- Charts Row - Update with your actual data -->
-      <div class="row mt-4">
-        <div class="col-md-8">
-          <div class="card">
-            <div class="card-header">Attendance Overview</div>
-            <div class="card-body">
-              <canvas id="attendanceChart" height="250"></canvas>
-            </div>
-          </div>
-        </div>
-        <div class="col-md-4">
-          <div class="card">
-            <div class="card-header">User Distribution</div>
-            <div class="card-body">
-              <canvas id="userChart" height="250"></canvas>
-            </div>
-          </div>
-        </div>
-      </div>
-      {% block content %}
-      <div class="container">
-        <h2>ICT Dashboard</h2>
-        <div class="row">
-          <div class="col-md-4">
-            <div class="card">
-              <div class="card-body">
-                <h5 class="card-title">Welcome, {{ full_name }}</h5>
-                <p class="card-text">
-                  <strong>Position:</strong> {{ position }}<br />
-                  <strong>Gender:</strong> {{ gender }}
-                </p>
-              </div>
-            </div>
-          </div>
-          <div class="col-md-4">
-            <div class="card">
-              <div class="card-body">
-                <h5 class="card-title">Staff Members</h5>
-                <p class="display-4">{{ stats.total_staff }}</p>
-              </div>
-            </div>
-          </div>
-          <div class="col-md-4">
-            <div class="card">
-              <div class="card-body">
-                <h5 class="card-title">ICT Team</h5>
-                <p class="display-4">{{ stats.total_ict }}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-        <!-- Add more ICT-specific content here -->
-      </div>
-      {% endblock %}
-      <!-- Table Row -->
-      <div class="row mt-4">
-        <div class="col-12">
-          <div class="card">
-            <div
-              class="card-header d-flex justify-content-between align-items-center"
-            >
-              <span>Recent Orders</span>
-              <button class="btn btn-sm btn-primary">View All</button>
-            </div>
-            <div class="card-body">
-              <div class="table-responsive">
-                <table class="table table-hover">
-                  <thead>
-                    <tr>
-                      <th>Order ID</th>
-                      <th>Customer</th>
-                      <th>Date</th>
-                      <th>Amount</th>
-                      <th>Status</th>
-                      <th>Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td>#ORD-1234</td>
-                      <td>John Doe</td>
-                      <td>2023-06-15</td>
-                      <td>$125.00</td>
-                      <td><span class="badge bg-success">Completed</span></td>
-                      <td>
-                        <button class="btn btn-sm btn-outline-primary">
-                          View
-                        </button>
-                      </td>
-                    </tr>
-                    <tr>
-                      <td>#ORD-1235</td>
-                      <td>Jane Smith</td>
-                      <td>2023-06-14</td>
-                      <td>$89.50</td>
-                      <td>
-                        <span class="badge bg-warning text-dark"
-                          >Processing</span
-                        >
-                      </td>
-                      <td>
-                        <button class="btn btn-sm btn-outline-primary">
-                          View
-                        </button>
-                      </td>
-                    </tr>
-                    <tr>
-                      <td>#ORD-1236</td>
-                      <td>Robert Johnson</td>
-                      <td>2023-06-14</td>
-                      <td>$245.75</td>
-                      <td><span class="badge bg-success">Completed</span></td>
-                      <td>
-                        <button class="btn btn-sm btn-outline-primary">
-                          View
-                        </button>
-                      </td>
-                    </tr>
-                    <tr>
-                      <td>#ORD-1237</td>
-                      <td>Emily Davis</td>
-                      <td>2023-06-13</td>
-                      <td>$67.30</td>
-                      <td><span class="badge bg-danger">Cancelled</span></td>
-                      <td>
-                        <button class="btn btn-sm btn-outline-primary">
-                          View
-                        </button>
-                      </td>
-                    </tr>
-                    <tr>
-                      <td>#ORD-1238</td>
-                      <td>Michael Wilson</td>
-                      <td>2023-06-12</td>
-                      <td>$156.90</td>
-                      <td><span class="badge bg-info">Shipped</span></td>
-                      <td>
-                        <button class="btn btn-sm btn-outline-primary">
-                          View
-                        </button>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
+  <!-- ============ STATS ROW ============ -->
+  <div class="row mb-4">
+    <div class="col-6 col-md-3">
+      <div class="card stat-card primary h-100">
+        <div class="card-body">
+          <h6 class="text-muted">Total People</h6>
+          <h3 class="mb-0">{{ stats.total_people }}</h3>
         </div>
       </div>
     </div>
+    <div class="col-6 col-md-3">
+      <div class="card stat-card success h-100">
+        <div class="card-body">
+          <h6 class="text-muted">Present Today</h6>
+          <h3 class="mb-0 text-success">{{ stats.present }}</h3>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card stat-card danger h-100">
+        <div class="card-body">
+          <h6 class="text-muted">Absent Today</h6>
+          <h3 class="mb-0 text-danger">{{ stats.absent }}</h3>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card stat-card warning h-100">
+        <div class="card-body">
+          <h6 class="text-muted">Attendance Rate</h6>
+          <h3 class="mb-0">{{ stats.attendance_rate }}%</h3>
+        </div>
+      </div>
+    </div>
+  </div>
 
-    <!-- Bootstrap JS Bundle with Popper -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script>
-      // Attendance Chart
-      const attendanceCtx = document.getElementById('attendanceChart').getContext('2d');
-      const attendanceChart = new Chart(attendanceCtx, {
-          type: 'line',
-          data: {
-              labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
-              datasets: [{
-                  label: 'Present',
-                  data: [85, 79, 82, 88, 86, 45, 30],
-                  backgroundColor: 'rgba(40, 167, 69, 0.1)',
-                  borderColor: 'rgba(40, 167, 69, 1)',
-                  borderWidth: 2,
-                  tension: 0.4,
-                  fill: true
-              }, {
-                  label: 'Absent',
-                  data: [15, 21, 18, 12, 14, 55, 70],
-                  backgroundColor: 'rgba(220, 53, 69, 0.1)',
-                  borderColor: 'rgba(220, 53, 69, 1)',
-                  borderWidth: 2,
-                  tension: 0.4,
-                  fill: true
-              }]
-          },
-          options: {
-              responsive: true,
-              plugins: {
-                  legend: {
-                      position: 'top',
-                  }
-              },
-              scales: {
-                  y: {
-                      beginAtZero: true,
-                      max: 100,
-                      ticks: {
-                          callback: function(value) {
-                              return value + '%';
-                          }
-                      }
-                  }
-              }
-          }
+  <!-- ============ PEOPLE TABLE ============ -->
+  <div class="card mb-4">
+    <div class="card-header bg-white">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h5 class="mb-0">
+          <i class="fas fa-users me-2"></i>People
+          {% if event %}<small class="text-muted">— {{ event.name }}</small>{% endif %}
+        </h5>
+
+        <div class="btn-group btn-group-sm" role="group">
+          <a href="?status=all{% if search %}&q={{ search|urlencode }}{% endif %}&sort={{ sort }}&dir={{ dir }}"
+             class="btn btn-outline-secondary {% if status_filter == 'all' %}active{% endif %}">
+            All ({{ stats.total_people }})
+          </a>
+          <a href="?status=present{% if search %}&q={{ search|urlencode }}{% endif %}&sort={{ sort }}&dir={{ dir }}"
+             class="btn btn-outline-success {% if status_filter == 'present' %}active{% endif %}">
+            Present ({{ stats.present }})
+          </a>
+          <a href="?status=absent{% if search %}&q={{ search|urlencode }}{% endif %}&sort={{ sort }}&dir={{ dir }}"
+             class="btn btn-outline-danger {% if status_filter == 'absent' %}active{% endif %}">
+            Absent ({{ stats.absent }})
+          </a>
+        </div>
+      </div>
+
+      <form method="get" class="mt-3" id="searchForm">
+  <input type="hidden" name="status" value="{{ status_filter }}">
+  <input type="hidden" name="sort" value="{{ sort }}">
+  <input type="hidden" name="dir" value="{{ dir }}">
+
+  <div class="position-relative">
+    <label class="form-label fw-medium mb-1">
+      <i class="fas fa-search me-1"></i>Search
+      <small class="text-muted">(one term per line)</small>
+    </label>
+
+    <textarea name="q" id="searchBox" class="form-control"
+              rows="3"
+              placeholder="John Doe&#10;STU001&#10;Computer Science">{{ search }}</textarea>
+
+    <div id="suggestions"
+         class="list-group position-absolute w-100 shadow-sm"
+         style="z-index:1000; max-height:240px; overflow-y:auto; display:none;"></div>
+  </div>
+
+  <div class="d-flex gap-2 mt-2">
+    <button type="submit" class="btn btn-primary">
+      <i class="fas fa-search me-1"></i>Search
+    </button>
+    {% if search or status_filter != 'all' %}
+      <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary">
+        <i class="fas fa-times me-1"></i>Clear
+      </a>
+    {% endif %}
+  </div>
+</form>
+    </div>
+
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>
+                <a href="?sort=name&dir={% if sort == 'name' and dir == 'asc' %}desc{% else %}asc{% endif %}&status={{ status_filter }}&q={{ search|urlencode }}">
+                  Name {% if sort == 'name' %}<i class="fas fa-sort-{% if dir == 'asc' %}up{% else %}down{% endif %}"></i>{% endif %}
+                </a>
+              </th>
+              <th>
+                <a href="?sort=id_no&dir={% if sort == 'id_no' and dir == 'asc' %}desc{% else %}asc{% endif %}&status={{ status_filter }}&q={{ search|urlencode }}">
+                  ID No {% if sort == 'id_no' %}<i class="fas fa-sort-{% if dir == 'asc' %}up{% else %}down{% endif %}"></i>{% endif %}
+                </a>
+              </th>
+              <th class="d-none d-md-table-cell">
+                <a href="?sort=email&dir={% if sort == 'email' and dir == 'asc' %}desc{% else %}asc{% endif %}&status={{ status_filter }}&q={{ search|urlencode }}">
+                  Email {% if sort == 'email' %}<i class="fas fa-sort-{% if dir == 'asc' %}up{% else %}down{% endif %}"></i>{% endif %}
+                </a>
+              </th>
+              <th class="d-none d-lg-table-cell">
+                <a href="?sort=department&dir={% if sort == 'department' and dir == 'asc' %}desc{% else %}asc{% endif %}&status={{ status_filter }}&q={{ search|urlencode }}">
+                  Department {% if sort == 'department' %}<i class="fas fa-sort-{% if dir == 'asc' %}up{% else %}down{% endif %}"></i>{% endif %}
+                </a>
+              </th>
+              <th class="d-none d-lg-table-cell">
+                <a href="?sort=faculty&dir={% if sort == 'faculty' and dir == 'asc' %}desc{% else %}asc{% endif %}&status={{ status_filter }}&q={{ search|urlencode }}">
+                  Faculty {% if sort == 'faculty' %}<i class="fas fa-sort-{% if dir == 'asc' %}up{% else %}down{% endif %}"></i>{% endif %}
+                </a>
+              </th>
+              <th>
+                <a href="?sort=status&dir={% if sort == 'status' and dir == 'asc' %}desc{% else %}asc{% endif %}&status={{ status_filter }}&q={{ search|urlencode }}">
+                  Status {% if sort == 'status' %}<i class="fas fa-sort-{% if dir == 'asc' %}up{% else %}down{% endif %}"></i>{% endif %}
+                </a>
+              </th>
+              <th class="text-end">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for person in people %}
+              <tr>
+                <td>
+                  <div class="d-flex align-items-center">
+                    {% if person.profile_pic %}
+                      <img src="{{ person.profile_pic.url }}" width="36" height="36"
+                           class="rounded-circle me-2" style="object-fit:cover;">
+                    {% else %}
+                      <span class="rounded-circle bg-secondary text-white d-inline-flex align-items-center justify-content-center me-2"
+                            style="width:36px;height:36px;">
+                        {{ person.firstname|first }}{{ person.lastname|first }}
+                      </span>
+                    {% endif %}
+                    <span>{{ person.firstname }} {{ person.lastname }}</span>
+                  </div>
+                </td>
+                <td>{{ person.id_no }}</td>
+                <td class="d-none d-md-table-cell">{{ person.email }}</td>
+                <td class="d-none d-lg-table-cell">{{ person.department.name }}</td>
+                <td class="d-none d-lg-table-cell">{{ person.faculty.name }}</td>
+                <td>
+                  {% if person.today_record_id %}
+                    <span class="badge bg-success">
+                      <i class="fas fa-check me-1"></i>Present
+                      {% if person.today_time_in %}<small>({{ person.today_time_in|time:"H:i" }})</small>{% endif %}
+                    </span>
+                    {% if person.today_time_out %}
+                      <span class="badge bg-info">Out {{ person.today_time_out|time:"H:i" }}</span>
+                    {% endif %}
+                  {% else %}
+                    <span class="badge bg-danger"><i class="fas fa-times me-1"></i>Absent</span>
+                  {% endif %}
+                </td>
+                <td class="text-end">
+                  {% comment %} <a href="{% url 'edit_person' person.id %}" class="btn btn-sm btn-outline-primary">
+                    <i class="fas fa-edit"></i>
+                  </a> {% endcomment %}
+                </td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="7" class="text-center text-muted py-4">No people match your filters.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    {% if page_obj.has_other_pages %}
+    <div class="card-footer bg-white">
+      <nav>
+        <ul class="pagination pagination-sm mb-0 justify-content-center">
+          {% if page_obj.has_previous %}
+            <li class="page-item">
+              <a class="page-link" href="?{{ querystring }}&page={{ page_obj.previous_page_number }}">Previous</a>
+            </li>
+          {% endif %}
+          <li class="page-item disabled">
+            <span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+          </li>
+          {% if page_obj.has_next %}
+            <li class="page-item">
+              <a class="page-link" href="?{{ querystring }}&page={{ page_obj.next_page_number }}">Next</a>
+            </li>
+          {% endif %}
+        </ul>
+      </nav>
+    </div>
+    {% endif %}
+  </div>
+<div class="d-flex gap-2 mb-2">
+  <a class="btn btn-sm btn-success"
+     href="{% url 'export_people_csv' %}?{{ querystring }}">
+    <i class="fas fa-file-csv me-1"></i>Export CSV
+  </a>
+  <a class="btn btn-sm btn-danger"
+     href="{% url 'export_people_xlsx' %}?{{ querystring }}">
+    <i class="fas fa-file-excel me-1"></i>Export Excel
+  </a>
+</div>
+  <!-- ============ CHARTS ============ -->
+  <div class="row">
+    <div class="col-md-8">
+      <div class="card">
+        <div class="card-header">Attendance Overview</div>
+        <div class="card-body">
+          <canvas id="attendanceChart" height="250"></canvas>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-4">
+      <div class="card">
+        <div class="card-header">Present vs Absent</div>
+        <div class="card-body">
+          <canvas id="userChart" height="250"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /#content -->
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+  // Sidebar toggle
+  document.getElementById("sidebarCollapse").addEventListener("click", function () {
+    document.getElementById("sidebar").classList.toggle("collapsed");
+  });
+
+  // Attendance trend (fake 7-day series — replace with real data later if wanted)
+  new Chart(document.getElementById('attendanceChart').getContext('2d'), {
+    type: 'line',
+    data: {
+      labels: ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],
+      datasets: [{
+        label: 'Present',
+        data: [85, 79, 82, 88, 86, 45, 30],
+        backgroundColor: 'rgba(40,167,69,0.1)',
+        borderColor: 'rgba(40,167,69,1)',
+        borderWidth: 2,
+        tension: 0.4,
+        fill: true
+      }, {
+        label: 'Absent',
+        data: [15, 21, 18, 12, 14, 55, 70],
+        backgroundColor: 'rgba(220,53,69,0.1)',
+        borderColor: 'rgba(220,53,69,1)',
+        borderWidth: 2,
+        tension: 0.4,
+        fill: true
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { position: 'top' } },
+      scales: { y: { beginAtZero: true, max: 100 } }
+    }
+  });
+
+  // Present vs Absent doughnut (uses real stats)
+  new Chart(document.getElementById('userChart').getContext('2d'), {
+    type: 'doughnut',
+    data: {
+      labels: ['Present', 'Absent'],
+      datasets: [{
+        data: [{{ stats.present }}, {{ stats.absent }}],
+        backgroundColor: ['#28a745', '#dc3545'],
+        borderWidth: 0
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { position: 'bottom' } },
+      cutout: '70%'
+    }
+  });
+  (function () {
+  const box = document.getElementById('searchBox');
+  const sug = document.getElementById('suggestions');
+  if (!box || !sug) return;
+
+  let timer = null;
+
+  function hideSuggestions() {
+    sug.style.display = 'none';
+    sug.innerHTML = '';
+  }
+
+  function showSuggestions(items) {
+    if (!items.length) return hideSuggestions();
+    sug.innerHTML = items.map(it => `
+      <button type="button" class="list-group-item list-group-item-action py-2"
+              data-value="${it.name}">
+        <div class="d-flex justify-content-between">
+          <div>
+            <strong>${it.name}</strong>
+            <small class="text-muted d-block">${it.email}</small>
+          </div>
+          <small class="text-muted">${it.id_no || ''}</small>
+        </div>
+      </button>
+    `).join('');
+    sug.style.display = 'block';
+
+    sug.querySelectorAll('button[data-value]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        // insert into the textarea, preserving existing lines
+        const val = btn.getAttribute('data-value');
+        const current = box.value.split('\n').filter(Boolean);
+        if (!current.includes(val)) current.push(val);
+        box.value = current.join('\n');
+        hideSuggestions();
+        box.focus();
       });
+    });
+  }
 
-      // User Distribution Chart
-      const userCtx = document.getElementById('userChart').getContext('2d');
-      const userChart = new Chart(userCtx, {
-          type: 'doughnut',
-          data: {
-              labels: ['Staff', 'ICT'],
-              datasets: [{
-                  data: [{{ total_staff }}, {{ total_ict }}],
-                  backgroundColor: [
-                      '#007bff',
-                      '#6c757d'
-                  ],
-                  borderWidth: 0
-              }]
-          },
-          options: {
-              responsive: true,
-              plugins: {
-                  legend: {
-                      position: 'bottom',
-                  },
-                  tooltip: {
-                      callbacks: {
-                          label: function(context) {
-                              return `${context.label}: ${context.raw}`;
-                          }
-                      }
-                  }
-              },
-              cutout: '70%'
-          }
-      });
-    </script>
-    <script>
-      // Sidebar Toggle
-      document
-        .getElementById("sidebarCollapse")
-        .addEventListener("click", function () {
-          document.getElementById("sidebar").classList.toggle("collapsed");
-        });
+  async function fetchSuggestions(term) {
+    try {
+      const res = await fetch(`/api/search-people/?q=${encodeURIComponent(term)}`);
+      const data = await res.json();
+      showSuggestions(data.results || []);
+    } catch (e) {
+      hideSuggestions();
+    }
+  }
 
-      // Sales Chart
-      const salesCtx = document.getElementById("salesChart").getContext("2d");
-      const salesChart = new Chart(salesCtx, {
-        type: "line",
-        data: {
-          labels: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul"],
-          datasets: [
-            {
-              label: "Sales",
-              data: [12000, 19000, 15000, 18000, 21000, 25000, 22000],
-              backgroundColor: "rgba(0, 123, 255, 0.1)",
-              borderColor: "rgba(0, 123, 255, 1)",
-              borderWidth: 2,
-              tension: 0.4,
-              fill: true,
-            },
-          ],
-        },
-        options: {
-          responsive: true,
-          plugins: {
-            legend: {
-              display: false,
-            },
-          },
-          scales: {
-            y: {
-              beginAtZero: false,
-            },
-          },
-        },
-      });
+  box.addEventListener('input', () => {
+    clearTimeout(timer);
+    const val = box.value.trim();
+    // take the LAST line only, for autocomplete
+    const lastLine = val.split('\n').pop().trim();
+    if (lastLine.length < 2) return hideSuggestions();
+    timer = setTimeout(() => fetchSuggestions(lastLine), 250);
+  });
 
-      // Revenue Chart
-      const revenueCtx = document
-        .getElementById("revenueChart")
-        .getContext("2d");
-      const revenueChart = new Chart(revenueCtx, {
-        type: "doughnut",
-        data: {
-          labels: ["Electronics", "Fashion", "Home", "Books", "Other"],
-          datasets: [
-            {
-              data: [35, 25, 20, 10, 10],
-              backgroundColor: [
-                "#007bff",
-                "#28a745",
-                "#ffc107",
-                "#dc3545",
-                "#6c757d",
-              ],
-              borderWidth: 0,
-            },
-          ],
-        },
-        options: {
-          responsive: true,
-          plugins: {
-            legend: {
-              position: "bottom",
-            },
-          },
-          cutout: "70%",
-        },
-      });
+  box.addEventListener('keydown', (e) => {
+    // Ctrl+Enter submits
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      document.getElementById('searchForm').submit();
+    }
+    if (e.key === 'Escape') hideSuggestions();
+  });
 
-      // Mobile sidebar toggle (for collapsed sidebar)
-      function handleSidebarOnMobile() {
-        const sidebar = document.getElementById("sidebar");
-        if (window.innerWidth < 768) {
-          sidebar.classList.add("collapsed");
-        }
-      }
+  document.addEventListener('click', (e) => {
+    if (!box.contains(e.target) && !sug.contains(e.target)) hideSuggestions();
+  });
+})();
 
-      // Initialize and add resize listener
-      handleSidebarOnMobile();
-      window.addEventListener("resize", handleSidebarOnMobile);
-    </script>
-  </body>
+</script>
+</body>
 </html>

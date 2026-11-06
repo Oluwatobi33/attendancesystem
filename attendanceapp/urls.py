@@ -2,66 +2,73 @@ from django.urls import path
 from . import views
 from django.contrib.auth import views as auth_views
 from .views import CustomPasswordResetView
+from . import api   # this is attendanceapp/api.py
+from rest_framework.routers import DefaultRouter
+from .api.views_import import import_people
+from . import api
 
 urlpatterns = [
-    path("create/", views.create, name="create"),
-    path("create-event/", views.create_event, name="create_event"),  # POST - process form
+    # ---------- Public ----------
     path("", views.index, name="index"),
-    path("dashboard", views.dashboard, name="dashboard"),
-    path("register/", views.RegisterUser, name="register"),
-    path("activate/<uidb64>/<token>/", views.activate, name="activate"),
-    path("signup/", views.signup, name="signup"),
-    # path("get-faculties/", views.get_faculties_view, name="get_faculties"),
-    # path("get-departments/", views.get_departments_view, name="get_departments"),
-    path("signin/", views.signin, name="signin"),
-   
+    path('api/people/import/', import_people, name='people_import'),
+    # ---------- Auth: Staff & ICT (OTP) ----------
+    path("login/", views.login_request, name="login_request"),
     path("verify-otp/", views.verify_otp, name="verify_otp"),
+    path("otp-page/", views.display_otp_page, name="otp_page"),
+    path("logout/", views.logout_view, name="logout"),
+
+
+    # ---------- Auth: Students ----------
+    path("student/login/", views.people_login, name="people_login"),
+    path("student/logout/", views.people_logout, name="people_logout"),
+
+    # ---------- Auth: Registration / Password reset ----------
+    path("signup/", views.signup, name="signup"),
+    path("register/", views.RegisterUser, name="register"),
+    path("signin/", views.signin, name="signin"),
+    path("activate/<uidb64>/<token>/", views.activate, name="activate"),
+    path("password_reset/", CustomPasswordResetView.as_view(), name="password_reset_form"),
+    path("password_reset/done/", auth_views.PasswordResetDoneView.as_view(
+            template_name="user_interface/password_reset_done.html"),
+         name="password_reset_done"),
+    path("reset/<uidb64>/<token>/", auth_views.PasswordResetConfirmView.as_view(
+            template_name="user_interface/password_reset_confirm.html"),
+         name="password_reset_confirm"),
+    path("reset/done/", auth_views.PasswordResetCompleteView.as_view(
+            template_name="user_interface/password_reset_complete.html"),
+         name="password_reset_complete"),
+
+    # ---------- Student portal ----------
+    path("people/", views.people, name="people"),                       # student dashboard
+    path("attendance/check/", views.attendance_checker, name="attendance_checker"),
+
+    # ---------- Staff & ICT dashboard ----------
     path("dashboard/", views.dashboard, name="dashboard"),
-    path("otp-page/", views.display_otp_page, name="otp_page"),  # Simple display view
-    # path("ict-dashboard/", views.login_request, name="login_request"),
-     # Unified login for Staff and ICT
-    # path("staff-ict/login/", views.login_request, name="login_request"),
-    path("login/", views.login_request, name="login_request"),  # OTP login for staff/ICT
-    # path("logout/", views.custom_logout, name="logout"),
-     # Logout
-    path('logout/', views.logout_view, name='logout'),
+
+    # ---------- Staff CRUD on People ----------
+    path("people/list/", views.people_list, name="people_list"),
+    path("people/add/", views.add_person, name="add_person"),
+    path("people/<int:pk>/edit/", views.edit_person, name="edit_person"),
+    path("people/<int:pk>/delete/", views.delete_person, name="delete_person"),
+
+    # ---------- Events & attendance ----------
+    path("create/", views.create, name="create"),
+    path("create-event/", views.create_event, name="create_event"),
     path("location/", views.location, name="location"),
     path("scan-barcode/", views.scan_barcode, name="scan_barcode"),
-    # path("people/", views.people, name="people"),
-    # path("people/", views.people_list, name="people_list"),
-    # path("people/add/", views.add_person, name="person_form"),
-    # path("people/<int:pk>/edit/", views.edit_person, name="edit_person"),
-    # path("people/<int:pk>/delete/", views.delete_person, name="delete_person"),
     path("record-attendance/", views.record_attendance, name="record_attendance"),
-     path('attendance/check/', views.attendance_checker, name='attendance_checker'),
-     path('student/login/', views.people_login, name='people_login'),
-    path('student/logout/', views.people_logout, name='people_logout'),
-    path(
-        "password_reset/",
-        CustomPasswordResetView.as_view(),  # Using your custom view
-        name="password_reset_form",
-    ),
-    path(
-        "password_reset/done/",
-        auth_views.PasswordResetDoneView.as_view(
-            template_name="user_interface/password_reset_done.html"
-        ),
-        name="password_reset_done",
-    ),
-    path(
-        "reset/<uidb64>/<token>/",
-        auth_views.PasswordResetConfirmView.as_view(
-            template_name="user_interface/password_reset_confirm.html"
-        ),
-        name="password_reset_confirm",
-    ),
-    path(
-        "reset/done/",
-        auth_views.PasswordResetCompleteView.as_view(
-            template_name="user_interface/password_reset_complete.html"
-        ),
-        name="password_reset_complete",  # Fixed typo in name
-    ),
-    # path('admin/create-account/', views.create_staff_ict_account, name='create_staff_ict_account'),
-    # path('admin/manage-accounts/', views.manage_accounts, name='manage_accounts'),
+
+    # ---------- API ----------
+    # attendanceapp/urls.py
+    path("api/current-event/", views.get_current_event, name="api_current_event"),
+    path("api/token/", views.api_login, name="api_token"),
+    path("api/search-people/", views.api_search_people, name="api_search_people"),
 ]
+
+
+
+router = DefaultRouter()
+router.register(r"api/events",  api.AttendanceEventViewSet,  basename="api-events")
+router.register(r"api/records", api.AttendanceRecordViewSet, basename="api-records")
+router.register(r"api/people",  api.PeopleViewSet,           basename="api-people")
+urlpatterns += router.urls

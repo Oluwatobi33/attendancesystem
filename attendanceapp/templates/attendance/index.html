@@ -1,0 +1,311 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Anchor University Attendance</title>
+    <meta name="csrf-token" content="{{ csrf_token }}">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+</head>
+<body class="bg-light">
+
+<header class="bg-primary text-white py-3 mb-4">
+    <div class="container d-flex justify-content-between align-items-center">
+        <h1 class="h4 mb-0">
+            <i class="fas fa-university me-2"></i>Anchor University Attendance
+        </h1>
+        {% comment %} <a href="{% url 'people_list' %}" class="btn btn-light btn-sm">
+            <i class="fas fa-users me-1"></i>Manage People
+        </a> {% endcomment %}
+    </div>
+</header>
+
+<main class="container pb-5">
+    {% if messages %}
+  {% for message in messages %}
+    <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+      <i class="fas fa-info-circle me-1"></i>{{ message }}
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+  {% endfor %}
+{% endif %}
+
+    {% if event %}
+        <!-- Current event card -->
+        <div class="card mb-4 border-0 shadow-sm">
+            <div class="card-body">
+                <div class="row align-items-center">
+                    <div class="col-md-8">
+                        <h2 class="h4 mb-1">{{ event.name }}</h2>
+                        <p class="text-muted mb-1">
+                            <i class="fas fa-map-marker-alt me-1"></i>{{ event.location.name }}
+                        </p>
+                        <p class="text-muted mb-0">
+                            <i class="fas fa-clock me-1"></i>
+                            {{ event.start_time|date:"M j, Y H:i" }} – {{ event.end_time|date:"H:i" }}
+                        </p>
+                    </div>
+                    <div class="col-md-4 text-md-end">
+                        <span class="badge bg-success fs-6">
+                            <i class="fas fa-circle me-1"></i>Active
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Stats row -->
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-md-4">
+                <div class="card text-center h-100 border-0 shadow-sm">
+                    <div class="card-body">
+                        <h3 class="text-primary mb-0">{{ stats.total_attended }}</h3>
+                        <small class="text-muted">Checked In</small>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-md-4">
+                <div class="card text-center h-100 border-0 shadow-sm">
+                    <div class="card-body">
+                        <h3 class="text-info mb-0">{{ stats.total_students }}</h3>
+                        <small class="text-muted">Total Students</small>
+                    </div>
+                </div>
+            </div>
+            <div class="col-12 col-md-4">
+                <div class="card text-center h-100 border-0 shadow-sm">
+                    <div class="card-body">
+                        <h3 class="text-success mb-0">{{ stats.attendance_rate }}%</h3>
+                        <small class="text-muted">Attendance Rate</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Scanner -->
+        <div class="card mb-4 border-0 shadow-sm">
+            <div class="card-body">
+                <h5 class="mb-3"><i class="fas fa-barcode me-2"></i>Scan ID Card</h5>
+                <input type="hidden" id="event-id" value="{{ event.id }}">
+                <input type="text" id="barcode-input" class="form-control form-control-lg"
+                       placeholder="Waiting for barcode scan..." autofocus>
+                <div id="attendance-result" class="mt-3" style="display:none;"></div>
+            </div>
+        </div>
+
+        <!-- Today's records -->
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white">
+                <h5 class="mb-0"><i class="fas fa-list me-2"></i>Recent Check-Ins</h5>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>ID</th><th>Name</th><th>Time In</th><th>Time Out</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        {% for rec in todays_attendance %}
+                            <tr>
+                                <td>{{ rec.id_no }}</td>
+                                <td>{{ rec.user.people_profile.get_full_name }}</td>
+                                <td>{{ rec.time_in|time:"H:i" }}</td>
+                                <td>{{ rec.time_out|time:"H:i"|default:"—" }}</td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="4" class="text-center text-muted py-4">
+                                No attendance yet today
+                            </td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+    {% else %}
+        <!-- No event -->
+        <div class="alert alert-warning">
+            <h4 class="alert-heading"><i class="fas fa-exclamation-triangle me-2"></i>No Active Event</h4>
+            <p class="mb-2">
+                {% if session %}
+                    There is no active event in the current session ({{ session.session }}).
+                {% else %}
+                    There is no active academic session.
+                {% endif %}
+            </p>
+            <a href="{% url 'create_event' %}" class="btn btn-primary btn-sm">
+                <i class="fas fa-plus me-1"></i>Create Event
+            </a>
+        </div>
+    {% endif %}
+
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const input     = document.getElementById('barcode-input');
+    const resultDiv = document.getElementById('attendance-result');
+    if (!input || !resultDiv) return;
+
+    document.addEventListener('click', () => input.focus());
+    input.focus();
+
+    const csrf = () =>
+        document.querySelector('[name=csrfmiddlewaretoken]')?.value
+        || document.querySelector('meta[name="csrf-token"]')?.content
+        || '';
+
+    const clearTimer = { id: null };
+    function autoClear(delay = 4000) {
+        if (clearTimer.id) clearTimeout(clearTimer.id);
+        clearTimer.id = setTimeout(() => {
+            resultDiv.style.display = 'none';
+            resultDiv.innerHTML = '';
+            input.focus();
+        }, delay);
+    }
+
+    function studentCard(s) {
+        const img = s.profile_pic
+            ? `<img src="${s.profile_pic}" width="80" height="80"
+                    style="object-fit:cover;border-radius:50%;">`
+            : `<div style="width:80px;height:80px;border-radius:50%;background:#e9ecef;
+                           display:flex;align-items:center;justify-content:center;font-size:1.6rem;">
+                   ${(s.fullname || '?').charAt(0).toUpperCase()}
+               </div>`;
+        return `
+          <div class="d-flex align-items-center gap-3 mt-2">
+            ${img}
+            <div>
+              <h6 class="mb-0">${s.fullname}</h6>
+              <div class="small text-muted">${s.department} — ${s.faculty}</div>
+              ${s.course ? `<div class="small text-muted">${s.course}</div>` : ''}
+              <div class="small text-muted">${s.barcode_id || s.id_no || ''}</div>
+            </div>
+          </div>`;
+    }
+
+    function showBanner(kind, title, extra = '') {
+        const kindMap = { success: 'success', error: 'danger', warning: 'warning', info: 'info' };
+        const iconMap = {
+            success: 'check-circle', error: 'exclamation-circle',
+            warning: 'exclamation-triangle', info: 'info-circle',
+        };
+        resultDiv.innerHTML = `
+          <div class="alert alert-${kindMap[kind] || 'secondary'} mb-0">
+            <div class="d-flex align-items-start">
+              <i class="fas fa-${iconMap[kind] || 'circle'} me-2 mt-1"></i>
+              <div class="flex-grow-1">
+                <div><strong>${title}</strong></div>
+                ${extra}
+              </div>
+            </div>
+          </div>`;
+        resultDiv.style.display = 'block';
+    }
+
+    input.addEventListener('keypress', async function (e) {
+        if (e.key !== 'Enter') return;
+        const barcode = input.value.trim();
+        if (!barcode) return;
+        input.value = '';
+        const eventId = document.getElementById('event-id')?.value;
+        if (!eventId) {
+            showBanner('error', 'No event selected');
+            return autoClear();
+        }
+
+        // lock the input so double scans don't collide
+        input.disabled = true;
+        showBanner('info', 'Processing…');
+
+        let data;
+        try {
+            const res = await fetch('/scan-barcode/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'X-CSRFToken': csrf(),
+                },
+                body: new URLSearchParams({ barcode_id: barcode, event_id: eventId }),
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            data = await res.json();
+        } catch (err) {
+            input.disabled = false;
+            showBanner('error', 'Network error', `<small>${err.message}</small>`);
+            return autoClear();
+        }
+
+        input.disabled = false;
+
+        // ---- error branches ----
+        if (!data || !data.success) {
+            const code = data?.code || 'error';
+            if (code === 'student_not_found') {
+                showBanner('warning', 'Student not found',
+                           `<small>No student matches barcode <code>${barcode}</code>.</small>`);
+            } else if (code === 'already_completed' && data.student) {
+                showBanner(
+                    'warning',
+                    `${data.student.fullname} has already completed attendance.`,
+                    `${studentCard(data.student)}
+                     <div class="small mt-2">
+                       In: <strong>${data.time_in}</strong>
+                       • Out: <strong>${data.time_out}</strong>
+                       • Duration: ${data.duration}
+                     </div>`
+                );
+            } else if (['event_not_started','event_ended','no_active_event','no_active_session']
+                       .includes(code)) {
+                showBanner('warning', 'Cannot scan right now',
+                           `<small>${data.message || ''}</small>`);
+            } else {
+                showBanner('error', 'Scan failed',
+                           `<small>${data?.message || 'Unknown error'}</small>`);
+            }
+            return autoClear();
+        }
+
+        // ---- success ----
+        const s = data.student || {};
+        const verb = data.code === 'time_out' ? 'Clocked out' : 'Clocked in';
+        showBanner(
+            'success',
+            `${verb} — ${s.fullname || 'Student'}`,
+            `${studentCard(s)}
+             <div class="small mt-2">
+               In: <strong>${data.time_in}</strong>
+               ${data.time_out ? `• Out: <strong>${data.time_out}</strong>` : '• <em>Scan again to clock out</em>'}
+             </div>`
+        );
+
+        // in-place stats + table update — no reload
+        const stat = document.getElementById('stat-attended');
+        if (stat) stat.textContent = (parseInt(stat.textContent || '0', 10) + 1);
+
+        const tbody = document.getElementById('recent-tbody');
+        if (tbody) {
+            const empty = tbody.querySelector('td[colspan]');
+            if (empty) tbody.innerHTML = '';
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+              <td>${s.barcode_id || s.id_no || ''}</td>
+              <td>${s.fullname || ''}</td>
+              <td>${data.time_in || ''}</td>
+              <td>${data.time_out || '—'}</td>`;
+            tbody.prepend(tr);
+        }
+
+        autoClear(2500);
+    });
+});
+</script>
+</body>
+</html>
+

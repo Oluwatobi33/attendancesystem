@@ -1,0 +1,110 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>People List</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+</head>
+<body class="bg-light">
+<main class="container py-4">
+
+  <div class="d-flex justify-content-between mb-3">
+    <h4 class="mb-0"><i class="fas fa-users me-2"></i>People ({{ total }})</h4>
+    <div class="d-flex gap-2">
+      <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary btn-sm">
+        <i class="fas fa-arrow-left me-1"></i>Dashboard
+      </a>
+      <a href="{% url 'add_person' %}" class="btn btn-primary btn-sm">
+        <i class="fas fa-plus me-1"></i>Add Person
+      </a>
+    </div>
+  </div>
+
+  <form method="get" class="card card-body mb-3">
+    <div class="row g-2">
+      <div class="col-md-6">
+        <input type="text" name="q" value="{{ search }}" class="form-control"
+               placeholder="Search name, barcode, email, department…">
+      </div>
+      <div class="col-md-3">
+        <select name="active" class="form-select">
+          <option value="all" {% if active_filter == 'all' %}selected{% endif %}>All</option>
+          <option value="yes" {% if active_filter == 'yes' %}selected{% endif %}>Active</option>
+          <option value="no"  {% if active_filter == 'no'  %}selected{% endif %}>Inactive</option>
+        </select>
+      </div>
+      <div class="col-md-3 d-flex gap-2">
+        <button class="btn btn-primary w-100">Filter</button>
+        <a href="{% url 'people_list' %}" class="btn btn-outline-secondary">Clear</a>
+      </div>
+    </div>
+    <input type="hidden" name="sort" value="{{ sort }}">
+    <input type="hidden" name="dir" value="{{ dir }}">
+  </form>
+
+  <div class="card">
+    <div class="table-responsive">
+      <table class="table table-hover mb-0 align-middle">
+        <thead class="table-light">
+          <tr>
+            <th>
+              <a href="?sort=name&dir={% if sort == 'name' and dir == 'asc' %}desc{% else %}asc{% endif %}&q={{ search|urlencode }}&active={{ active_filter }}"
+                 class="text-decoration-none text-dark">
+                Name {% if sort == 'name' %}<i class="fas fa-sort-{% if dir == 'asc' %}up{% else %}down{% endif %}"></i>{% endif %}
+              </a>
+            </th>
+            <th>Barcode</th>
+            <th class="d-none d-md-table-cell">Email</th>
+            <th class="d-none d-lg-table-cell">Department</th>
+            <th class="d-none d-lg-table-cell">Faculty</th>
+            <th>Status</th>
+            <th class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for person in people %}
+            <tr>
+              <td>{{ person.firstname }} {{ person.lastname }}</td>
+              <td>{{ person.barcode_id }}</td>
+              <td class="d-none d-md-table-cell">{{ person.email }}</td>
+              <td class="d-none d-lg-table-cell">{{ person.department.name }}</td>
+              <td class="d-none d-lg-table-cell">{{ person.faculty.name }}</td>
+              <td>
+                {% if person.is_active %}
+                  <span class="badge bg-success">Active</span>
+                {% else %}
+                  <span class="badge bg-secondary">Inactive</span>
+                {% endif %}
+              </td>
+              <td class="text-end">
+                <a href="{% url 'edit_person' person.id %}" class="btn btn-sm btn-outline-primary">
+                  <i class="fas fa-edit"></i>
+                </a>
+                <a href="{% url 'delete_person' person.id %}" class="btn btn-sm btn-outline-danger">
+                  <i class="fas fa-trash"></i>
+                </a>
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="7" class="text-center text-muted py-4">No people found.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if page_obj.has_other_pages %}
+      <div class="card-footer text-center">
+        {% if page_obj.has_previous %}
+          <a class="btn btn-sm btn-outline-secondary" href="?{{ querystring }}&page={{ page_obj.previous_page_number }}">Previous</a>
+        {% endif %}
+        <span class="mx-2">Page {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+        {% if page_obj.has_next %}
+          <a class="btn btn-sm btn-outline-secondary" href="?{{ querystring }}&page={{ page_obj.next_page_number }}">Next</a>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+</main>
+</body>
+</html>
