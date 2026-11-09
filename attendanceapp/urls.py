@@ -1,16 +1,28 @@
 from django.urls import path
+
+from attendanceapp import views_import              # ✅
 from . import views
 from django.contrib.auth import views as auth_views
 from .views import CustomPasswordResetView
-from . import api   # this is attendanceapp/api.py
 from rest_framework.routers import DefaultRouter
-from .api.views_import import import_people
-from . import api
+from django.urls import path, include
+from attendanceapp import api                # ViewSets
+from attendanceapp import views_import       # import_people endpoint
+router = DefaultRouter()
+router.register('people',  api.PeopleViewSet)
+router.register('records', api.AttendanceRecordViewSet)
+router.register('events',  api.AttendanceEventViewSet)
+
+
 
 urlpatterns = [
     # ---------- Public ----------
     path("", views.index, name="index"),
-    path('api/people/import/', import_people, name='people_import'),
+    path('export/people/csv/', views.export_people_csv, name='export_people_csv'),
+    path('api/people/import/', views_import.import_people, name='people_import'),
+
+     # ✅ DRF router (must come AFTER the specific path above)
+    path('api/', include(router.urls)),
     # ---------- Auth: Staff & ICT (OTP) ----------
     path("login/", views.login_request, name="login_request"),
     path("verify-otp/", views.verify_otp, name="verify_otp"),

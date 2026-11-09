@@ -343,10 +343,10 @@
      href="{% url 'export_people_csv' %}?{{ querystring }}">
     <i class="fas fa-file-csv me-1"></i>Export CSV
   </a>
-  <a class="btn btn-sm btn-danger"
+  {% comment %} <a class="btn btn-sm btn-danger"
      href="{% url 'export_people_xlsx' %}?{{ querystring }}">
     <i class="fas fa-file-excel me-1"></i>Export Excel
-  </a>
+  </a> {% endcomment %}
 </div>
   <!-- ============ CHARTS ============ -->
   <div class="row">

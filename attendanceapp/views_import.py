@@ -9,7 +9,7 @@ from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
-
+from attendanceapp import views_import    # ← you already added this
 from attendanceapp.models import (
     Department, Faculty, People, Session,
 )

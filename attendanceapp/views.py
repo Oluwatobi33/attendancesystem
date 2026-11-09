@@ -63,7 +63,7 @@ from django.contrib import messages
 from django.contrib.auth.models import User
 from django.db import transaction
 from django.urls import reverse
-
+from attendanceapp import views   
 
 from django.views.decorators.http import require_POST
 from django.contrib.auth.decorators import login_required
@@ -79,6 +79,40 @@ from django.contrib.auth.views import (
     PasswordResetCompleteView,
 )
 
+
+@login_required
+def export_people_csv(request):
+    """Export all active People as a CSV."""
+    response = HttpResponse(content_type='text/csv')
+    response['Content-Disposition'] = 'attachment; filename="people.csv"'
+
+    writer = csv.writer(response)
+    writer.writerow([
+        'Barcode ID', 'First Name', 'Last Name', 'Email',
+        'Phone', 'Gender', 'Department', 'Faculty', 'Session', 'Active',
+    ])
+
+    people = (
+        People.objects
+        .select_related('department', 'faculty', 'session')
+        .order_by('firstname', 'lastname')
+    )
+
+    for p in people:
+        writer.writerow([
+            p.barcode_id or '',
+            p.firstname,
+            p.lastname,
+            p.email,
+            p.phone,
+            p.gender or '',
+            p.department.name if p.department else '',
+            p.faculty.name    if p.faculty    else '',
+            p.session.session if p.session    else '',
+            'Yes' if p.is_active else 'No',
+        ])
+
+    return response
 
 class CustomPasswordResetView(PasswordResetView):
     template_name = "registration/password_reset_form.html"
