@@ -87,7 +87,6 @@ CORS_ALLOWED_ORIGINS = [
 
 
 ROOT_URLCONF = "project.urls"
-JUPEB_INGEST_API_KEY = os.environ.get('JUPEB_INGEST_API_KEY', '')
 
 TEMPLATES = [
     {
@@ -218,5 +217,10 @@ STATICFILES_DIRS = [
     os.path.join(BASE_DIR, 'static'),
 ]
 
+
+JUPEB_INGEST_API_KEY = os.environ.get('JUPEB_INGEST_API_KEY', 'O3CT3QZ6a8PEoGF75rhT-kSwejBKBb0dqdFeCY5jRuEhyadlYc7jwA')
+ATTENDANCE_API_BASE_URL = os.environ.get('ATTENDANCE_API_BASE_URL', '').rstrip('/')
+ATTENDANCE_API_KEY      = os.environ.get('ATTENDANCE_API_KEY', '')
+ATTENDANCE_API_TIMEOUT  = int(os.environ.get('ATTENDANCE_API_TIMEOUT', 15))
 # For Whitenoise (if you're using it)
 STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'

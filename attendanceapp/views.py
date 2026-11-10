@@ -879,6 +879,10 @@ def api_search_people(request):
 
 
 
+import csv
+from django.http import HttpResponse
+from django.utils import timezone
+
 @login_required
 def dashboard(request):
     now = timezone.now()
@@ -901,17 +905,74 @@ def dashboard(request):
         request, current_event
     )
 
+    today = now.date()
+    present_user_ids = set()
+    if current_event:
+        present_user_ids = set(
+            AttendanceRecord.objects
+            .filter(event=current_event, time_in__date=today)
+            .values_list("user_id", flat=True)
+            .distinct()
+        )
+
+    # ------------------------------------------------------------------
+    # CSV EXPORT — same view, triggered by ?export=csv
+    # ------------------------------------------------------------------
+    if request.GET.get("export") == "csv":
+        scope = (request.GET.get("scope") or status_filter or "all").lower()
+        if scope not in {"all", "present", "absent"}:
+            scope = "all"
+
+        export_qs = qs
+        if scope == "present":
+            export_qs = export_qs.filter(user_id__in=present_user_ids) \
+                if present_user_ids else export_qs.none()
+        elif scope == "absent":
+            export_qs = export_qs.exclude(user_id__in=present_user_ids) \
+                if present_user_ids else export_qs
+
+        # earliest time_in today per user, for the Time In column
+        time_in_by_user = {}
+        if current_event:
+            for rec in (AttendanceRecord.objects
+                        .filter(event=current_event, time_in__date=today)
+                        .order_by("user_id", "time_in")):
+                time_in_by_user.setdefault(rec.user_id, rec.time_in)
+
+        response = HttpResponse(content_type="text/csv")
+        response["Content-Disposition"] = (
+            f'attachment; filename="attendance_{scope}_{today.isoformat()}.csv"'
+        )
+        writer = csv.writer(response)
+        writer.writerow([
+            "Barcode ID", "First Name", "Last Name", "Email", "Phone",
+            "Department", "Faculty", "Status", "Time In",
+        ])
+        for person in export_qs.select_related("department", "faculty").iterator():
+            is_present = person.user_id in present_user_ids
+            t_in = time_in_by_user.get(person.user_id)
+            writer.writerow([
+                person.barcode_id,
+                person.firstname,
+                person.lastname,
+                person.email,
+                person.phone or "",
+                getattr(person.department, "name", "") or "",
+                getattr(person.faculty, "name", "") or "",
+                "Present" if is_present else "Absent",
+                timezone.localtime(t_in).strftime("%Y-%m-%d %H:%M:%S") if t_in else "",
+            ])
+        return response
+    # ------------------------------------------------------------------
+    # Normal HTML render (unchanged)
+    # ------------------------------------------------------------------
     paginator = Paginator(qs, 25)
     page_obj  = paginator.get_page(request.GET.get("page", 1))
 
     query_params = request.GET.copy(); query_params.pop("page", None)
 
     total_people = People.objects.count()
-    today = now.date()
-    present_count = (
-        AttendanceRecord.objects.filter(event=current_event, time_in__date=today)
-        .values("user").distinct().count() if current_event else 0
-    )
+    present_count = len(present_user_ids)
     absent_count = total_people - present_count
     attendance_rate = round(present_count / total_people * 100, 1) if total_people else 0
 
@@ -924,6 +985,7 @@ def dashboard(request):
         "stats": {"total_people": total_people, "present": present_count,
                   "absent": absent_count, "attendance_rate": attendance_rate},
     })
+
 
 
 @login_required
@@ -1297,9 +1359,6 @@ def activate(request, uidb64, token):
 
 def signin(request):
     return render(request, "registration/signin.html")
-
-
-
 
 
 # views.py - Simple version
