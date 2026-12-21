@@ -1,0 +1,186 @@
+body {
+  font-family: 'Segoe UI', sans-serif;
+  margin: 0;
+  background: #f6f6f6;
+  color: #333;
+}
+.header {
+  text-align: center;
+  padding: 20px;
+}
+.logo {
+  height: 80px;
+}
+.motto {
+  margin-top: 10px;
+  font-style: italic;
+  color: #444;
+}
+.container {
+  display: flex;
+  justify-content: center;
+  gap: 40px;
+  padding: 40px;
+  flex-wrap: wrap;
+}
+.greeting-card, .calendar-card {
+  border-radius: 16px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+  padding: 30px;
+  background: white;
+}
+.greeting-card {
+  background: linear-gradient(to right, #7e5bef, #6a7ffb);
+  color: white;
+  flex: 1;
+  min-width: 300px;
+  max-width: 500px;
+  position: relative;
+}
+.time {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.avatar {
+  margin: 20px auto;
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: white;
+  padding: 5px;
+}
+.avatar img {
+  width: 100%;
+  border-radius: 50%;
+}
+.greeting-card h1 {
+  text-align: center;
+}
+.message {
+  text-align: center;
+  margin-top: 10px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.btn {
+  display: block;
+  margin: 20px auto;
+  background: #dcd6ff;
+  border: none;
+  padding: 10px 20px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.event {
+  text-align: center;
+  margin-top: 20px;
+  color: #eee;
+}
+.calendar-card {
+  background: #fff;
+  flex: 1;
+  min-width: 300px;
+  max-width: 400px;
+}
+.calendar-header {
+  margin-bottom: 20px;
+}
+.calendar {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: center;
+}
+.calendar th,
+.calendar td {
+  padding: 10px;
+  border-radius: 10px;
+  transition: background 0.3s;
+}
+.calendar td:hover {
+  background: #f0f0ff;
+  cursor: pointer;
+}
+.calendar .selected {
+  background: #eef;
+  border: 2px solid #6a7ffb;
+  color: #000;
+}
+
+
+
+
+/* Add to your style.css */
+.event-info {
+  background: #f8f9fa;
+  padding: 1.5rem;
+  border-radius: 8px;
+  margin: 1rem 0;
+}
+
+.event-info h3 {
+  color: #2c3e50;
+  margin-bottom: 1rem;
+}
+
+.event-description {
+  background: white;
+  padding: 1rem;
+  border-left: 4px solid #3498db;
+  margin-bottom: 1rem;
+}
+
+.event-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+}
+
+.event-details p {
+  margin: 0;
+  padding: 0.5rem;
+  background: #e9ecef;
+  border-radius: 4px;
+}
+
+
+.student-details {
+  background: #f8f9fa;
+  padding: 15px;
+  border-radius: 5px;
+  margin-top: 15px;
+  text-align: left;
+  max-width: 300px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.student-details p {
+  margin-bottom: 8px;
+}
+
+.student-details i {
+  width: 20px;
+  text-align: center;
+  margin-right: 10px;
+  color: #6c757d;
+}
+
+#attendance-result {
+  transition: all 0.3s ease;
+}
+
+.scanner-container {
+  margin: 20px 0;
+  padding: 20px;
+  background: #f8f9fa;
+  border-radius: 5px;
+}
+
+.barcode-image {
+  max-width: 100%;
+  height: auto;
+  margin: 10px 0;
+}
