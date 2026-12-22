@@ -1,6 +1,0 @@
-
-[tool.vercel]
-entrypoint = "project.wsgi:application"
-
-[tool.vercel.scripts]
-build = "python build.py"
