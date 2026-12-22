@@ -1,4 +1,17 @@
 
+[project]
+name = "attendance-system"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "Django==4.2.20",
+    "djangorestframework",
+    "django-cors-headers",
+    "whitenoise",
+    "dj-database-url",
+    "psycopg[binary]",
+]
+
 [tool.vercel]
 entrypoint = "project.wsgi:application"
 
