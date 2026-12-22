@@ -22,14 +22,8 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = os.environ.get("SECRET_KEY")
 
-DEBUG = os.environ.get("DEBUG", "False").lower() == "true"
 
-ALLOWED_HOSTS = os.environ.get(
-    "ALLOWED_HOSTS",
-    "localhost,127.0.0.1"
-).split(",")
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/4.2/howto/deployment/checklist/
@@ -37,10 +31,6 @@ ALLOWED_HOSTS = os.environ.get(
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = "django-insecure-#=%1@%x$-l5h5_cs=0^-w2!x%8&8^1wq$dn*pwn(k&a$p8tkr*"
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
-
-ALLOWED_HOSTS = ["*"]
 
 
 
@@ -234,6 +224,20 @@ STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
 STATICFILES_DIRS = [
     os.path.join(BASE_DIR, 'static'),
 ]
+
+
+
+SECRET_KEY = os.environ.get("SECRET_KEY")
+
+DEBUG = os.environ.get("DEBUG", "False").lower() == "true"
+
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+    if host.strip()
+]
+
+
 
 
 JUPEB_INGEST_API_KEY = os.environ.get('JUPEB_INGEST_API_KEY', 'O3CT3QZ6a8PEoGF75rhT-kSwejBKBb0dqdFeCY5jRuEhyadlYc7jwA')
