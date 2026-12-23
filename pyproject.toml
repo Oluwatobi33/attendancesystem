@@ -1,4 +1,3 @@
-
 [project]
 name = "attendance-system"
 version = "1.0.0"
@@ -31,7 +30,4 @@ dependencies = [
 ]
 
 [tool.vercel]
-entrypoint = "project.wsgi:application"
-
-[tool.vercel.scripts]
-build = "python build.py"
+entrypoint = "project.asgi:application"

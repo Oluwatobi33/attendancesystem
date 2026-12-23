@@ -1,0 +1,5 @@
+if (Test-Path .vercelignore) {
+    Get-Content .vercelignore
+} else {
+    Write-Output "No .vercelignore file"
+}
